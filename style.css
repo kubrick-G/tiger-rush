@@ -103,3 +103,6 @@ body:has(#play:not([hidden])) #sound{top:6px;right:8px;bottom:auto}
 #menu button:disabled{opacity:.6;cursor:wait}
 @media(max-width:440px){#play header,#play footer{gap:7px}#play #life{font-size:13px}#play #worried{width:34px;height:34px}}
 @media(max-height:500px){#play:not([hidden]){grid-template-rows:52px minmax(0,1fr) 52px}body:has(#play:not([hidden])) #sound,#play #home{top:2px}}
+.viewport{position:relative;min-height:0;overflow:hidden;isolation:isolate}
+.viewport img{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;max-width:none;user-select:none}
+#play #board{position:absolute;inset:0;box-shadow:none}

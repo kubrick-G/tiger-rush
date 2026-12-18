@@ -130,3 +130,39 @@ function route(a,b){
   if(path.length>1&&clear(a,path[1]))path.shift();
   return path;
 }
+
+// One reverse search serves every responder, including those far off screen.
+// Reuse the fixed-size queue, generation marks and next-hop table for each alert.
+const responseQueue=new Int32Array(reachable.length);
+const toward=new Int32Array(count),marks=new Uint32Array(count);
+let revision=0,source=-1;
+function alertField(target){
+  const root=snap(target);
+  if(source===root)return;
+  source=root;revision++;
+  responseQueue[0]=root;marks[root]=revision;toward[root]=root;
+  let tail=1;
+  for(let head=0;head<tail;head++){
+    const i=responseQueue[head];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const n=i+dx+dy*cols;
+      if(!grid[n]||marks[n]===revision||!grid[i+dx]||!grid[i+dy*cols])continue;
+      marks[n]=revision;toward[n]=i;responseQueue[tail++]=n;
+    }
+  }
+}
+function intercept(actor,target){
+  if(clear(actor,target))return [{x:target.x,y:target.y}];
+  // Only smooth the next stretch. The tiger will move before we reach the rest.
+  let i=snap(actor),anchor=actor;
+  const points=[];
+  for(let n=0;n<36&&i!==source;n++){
+    const next=toward[i];
+    if(!clear(anchor,center(next))){
+      anchor=center(i);points.push(anchor);
+    }
+    i=next;
+  }
+  points.push(center(i));
+  return points;
+}

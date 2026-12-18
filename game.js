@@ -4,6 +4,9 @@ const sprites=['cast','jeep','tiger','police','ranger','tiger-y','police-y','ran
 });
 const [cast,jeep]=sprites;
 const park=new Image();
+park.alt='';
+park.draggable=false;
+canvas.before(park);
 park.src='assets/TIGER-RUSH-Vandalur-Map.webp';
 function sprite(index,w,h){
   if(!cast.naturalWidth)return;
@@ -50,12 +53,12 @@ function stride(actor,point,fast,paw=false){
   const distance=Math.hypot(dx,dy);
   actor.moving=distance>.0001;
   if(!actor.moving)return;
-  actor.vertical=Math.abs(dy)>Math.abs(dx);
+  actor.vertical=Math.abs(dy)>Math.abs(dx)*(actor.vertical?.74:1.35);
   actor.up=dy<0;
   if(!actor.vertical)actor.flip=dx<0;
   actor.fast=fast;
   const before=actor.phase;
-  actor.phase+=distance/38/(paw?(fast?1.85:1.52):(fast?1.34:.89));
+  actor.phase+=distance/(paw?(fast?57:52):(fast?46:34));
   if(Math.floor(before*2)!==Math.floor(actor.phase*2)){
     footfall(paw,paw?.34:.26/(1+dist(cub,point)*.025),clamp((point.x-cub.x)/250,-1,1));
   }
@@ -150,7 +153,7 @@ const levels=[
   {stars:[[290,252],[790,258],[1060,396],[1380,211],[1640,46],[1970,312],[2490,242],[2796,430],[3110,254]],exit:[3650,277],lives:1,speed:68,seconds:180}
 ];
 const stations=[
-  [1118,258,914,440,1],[1380,232,1788,267,3],[2270,244,1930,310,2],
+  [636,260,460,258,1],[1118,258,914,440,1],[1380,232,1788,267,3],[2270,244,1930,310,2],
   [2590,402,2918,355,4],[3400,99,3020,236,1],[1460,70,1795,160,2]
 ];
 const visitors=[[479,236],[1270,280],[2030,332],[2830,218],[3335,174]].map(([x,y])=>({x,y}));
@@ -158,7 +161,17 @@ const camera={x:0,y:0,w:0,h:0,scale:1};
 const keys=new Set(),directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
 Object.assign(directions,{KeyW:directions.ArrowUp,KeyS:directions.ArrowDown,KeyA:directions.ArrowLeft,KeyD:directions.ArrowRight});
 let frame,drone,level,goal,lives,stars,cub,path,guards,start,previous,deadline,chase,shield,alarm,seconds,exit,running=false;
-let debug=false,zoom=1,debugMap,announceUntil=0;
+let debug=false,zoom=1,debugMap,boosts,boost,velocity,pursuitTick,scanners;
+const lightning=[[403,258],[880,429],[1170,258],[1494,68],[1844,282],[2310,242],[2640,422],[3058,252],[3320,205]];
+const towers=[[680,260],[1220,255],[1840,279],[2380,241],[3030,242],[3280,223]];
+function startPursuit(){
+  chase=7+level;
+  pursuitTick=0;
+  for(const g of guards){g.post=null}
+}
+function scanPosition(s,time){
+  return s.y+Math.sin(time*2.6+s.x)*25;
+}
 function follow(dt,instant=false){
   for(const [axis,extent,total] of [['x',camera.w,W],['y',camera.h,H]]){
     const delta=cub[axis]-camera[axis]-extent/2;
@@ -169,11 +182,14 @@ function follow(dt,instant=false){
 }
 function resize(){
   if(!running)return;
-  const r=canvas.getBoundingClientRect(),ratio=Math.min(2,devicePixelRatio||1);
+  const r=canvas.getBoundingClientRect(),ratio=Math.min(1.6,devicePixelRatio||1,Math.sqrt(1800000/(r.width*r.height)));
   if(!r.width||!r.height)return;
   canvas.width=Math.round(r.width*ratio);canvas.height=Math.round(r.height*ratio);
   camera.scale=Math.max(canvas.height/H,canvas.width/W,Math.min(canvas.width/670,canvas.height/310))*zoom;
   camera.w=canvas.width/camera.scale;camera.h=canvas.height/camera.scale;
+  park.style.width=W*r.width/camera.w+'px';
+  park.style.height=H*r.height/camera.h+'px';
+  camera.px=r.width/camera.w;camera.py=r.height/camera.h;
   follow(0,true);
 }
 new ResizeObserver(resize).observe(canvas);
@@ -192,7 +208,7 @@ $('#next').onclick=()=>go(nextTarget());
 canvas.onpointerdown=e=>{
   const p=world(e.clientX,e.clientY),radius=Math.max(19,24*camera.w/canvas.clientWidth);
   let nearest=p,best=radius;
-  for(const target of [...stars,exit]){
+  for(const target of [...stars,...boosts,exit]){
     const d=dist(target,p);if(d<best){nearest=target;best=d}
   }
   go(nearest);
@@ -211,11 +227,13 @@ function begin(i){
   lives=mode.lives;seconds=mode.seconds;
   stars=new Set(mode.stars.map(p=>point(...p)));
   exit=point(...mode.exit);
-  cub=point(72,258);path=[];keys.clear();chase=shield=alarm=0;announceUntil=0;
+  cub=point(72,258);path=[];keys.clear();chase=shield=alarm=0;boost=velocity=pursuitTick=0;
+  boosts=new Set(lightning.filter(([x])=>x<exit.x).map(p=>point(...p)));
+  scanners=towers.filter(([x])=>x<exit.x).map(p=>point(...p));
   tigerMotion={lastX:cub.x,lastY:cub.y,phase:0};
   drone=i===2?{x:1730,y:118}:null;
   visitors.forEach(v=>v.scared=false);
-  guards=stations.slice(0,[1,3,6][i]).map(([x,y,u,v,img],j)=>{
+  guards=stations.slice(0,[2,4,7][i]).map(([x,y,u,v,img],j)=>{
     const a=point(x,y),b=point(u,v);
     return {...a,a,b,img,path:[],end:b,home:x,angle:Math.PI,phase:j/6,lastX:a.x,lastY:a.y,replan:0};
   });
@@ -253,20 +271,29 @@ function sees(g,p){
 }
 function step(dt,left){
   chase=Math.max(0,chase-dt);shield=Math.max(0,shield-dt);
-  const travel=dt*(chase?124:106);
+  boost=Math.max(0,boost-dt);
+  const speed=boost?199:chase?124:106;
+  velocity+=(speed-velocity)*(1-Math.exp(-dt*16));
+  if(!keys.size&&!path.length)velocity=0;
+  const travel=dt*velocity;
   if(keys.size)steer(travel);else advance(cub,path,travel);
+  for(const item of boosts){
+    if(dist(item,cub)>13||!clear(cub,item))continue;
+    boosts.delete(item);boost=3.5;
+    chirp([480,720,960,1440],.066,'triangle');
+  }
   for(const s of stars){
     if(dist(s,cub)>10||!clear(cub,s))continue;
-    stars.delete(s);chase=6+level;shield=Math.max(shield,[1.3,.9,.62][level]);alarm=0;
+    stars.delete(s);startPursuit();shield=Math.max(shield,[1.3,.9,.62][level]);alarm=0;
     callTiger();chirp(stars.size?[784,1047,1319]:[659,784,1047,1319,1568]);
   }
   if(!stars.size&&dist(cub,exit)<12&&clear(cub,exit))return finish('Free at last!',true);
-  stride(tigerMotion,cub,chase>0,true);
+
   for(const v of visitors){
     if(!v.scared&&dist(v,cub)<56){
       v.scared=true;chirp([610,980,790],.065,'triangle');
       const nearby=guards.filter(g=>g.img!==3).sort((a,b)=>dist(a,v)-dist(b,v));
-      nearby.slice(0,2).forEach((g,j)=>{g.post=point(v.x+j*16,v.y);g.replan=0});
+      nearby.slice(0,2).forEach((g,j)=>{g.post=point(v.x+j*16,v.y);g.goal=null});
     }else if(dist(v,cub)>80)v.scared=false;
   }
   // Each observer needs a sustained lock. Passing alerts cannot stack.
@@ -278,23 +305,40 @@ function step(dt,left){
   }
   if(drone){
     const target=chase?cub:{x:1730,y:118};
-    const f=Math.min(1,dt*(chase?63:50)/(dist(drone,target)||1));
+    const f=Math.min(1,dt*(chase?80:50)/(dist(drone,target)||1));
     drone.x+=(target.x-drone.x)*f;drone.y+=(target.y-drone.y)*f;
     detect(drone,chase&&dist(drone,cub)<18,.94);
   }
-  for(const g of guards){
-    if(g.post&&dist(g,g.post)<3){g.post=null;g.replan=0}
-    if(dist(g,g.end)<3)g.end=g.end===g.a?g.b:g.a;
-    const hunting=chase&&dist(g,cub)<[205,295,410][level]&&g.img!==3;
-    g.replan-=dt;
-    if(g.replan<=0||(!g.path.length&&g.replan<.18)){
-      const target=g.post||(hunting?cub:g.end);
-      g.path=route(g,target);g.replan=.46;
+  for(const s of scanners){
+    s.beam=scanPosition(s,seconds-left);
+    const inLight=Math.hypot(cub.x-s.x,cub.y-s.beam)<19&&clear(s,cub);
+    if(inLight&&!s.lit&&!shield){
+      startPursuit();chirp([550,300],.09,'triangle');
     }
-    const fast=!!(g.post||hunting);
-    const speed=(g.img===3?61:levels[level].speed*(fast?1:.56))*(left<=30?1.18:1);
+    s.lit=inLight;
+    detect(s,inLight,.95);
+  }
+  pursuitTick-=dt;
+  const update=chase>0&&pursuitTick<=0;
+  if(update){alertField(cub);pursuitTick=.32}
+  let planned=false;
+  for(const g of guards){
+    if(g.post&&dist(g,g.post)<3){g.post=null;g.goal=null}
+    if(dist(g,g.end)<3)g.end=g.end===g.a?g.b:g.a;
+    if(chase){
+      if(update)g.path=intercept(g,cub);
+      g.goal=null;
+    }else{
+      const target=g.post||g.end;
+      if(g.goal!==target){
+        if(planned&&g.range)continue;
+        g.path=route(g,target);g.goal=target;planned=true;
+      }
+    }
+    const fast=!!(g.post||chase);
+    const speed=(g.img===3?(fast?97:61):levels[level].speed*(fast?1.28:.56))*(left<=30?1.18:1);
     advance(g,g.path,speed*dt);
-    if(g.img!==3)stride(g,g,fast);
+
     g.range=[62,76,90][level];
     detect(g,sees(g,cub),[1.2,.93,.81][level]);
   }
@@ -308,15 +352,22 @@ function tick(now){
   if(!running)return;
   const left=seconds-(now-start)/1000;
   if(left<=0)return finish('Time’s up!');
-  const dt=Math.min(.06,(now-previous)/1000);previous=now;
-  step(dt,left);if(!running)return;
-  follow(dt);
+  let remaining=clamp((now-previous)/1000,0,.16);previous=now;
+  // Stable collision and stride timing even if a frame is late.
+  do{
+    const dt=Math.min(remaining,1/90);
+    step(dt,left);if(!running)return;
+    follow(dt);remaining-=dt;
+  }while(remaining>1e-6);
+  // Sample the whole frame, not the tiny remainder after a corner or substep.
+  stride(tigerMotion,cub,!!(chase||boost),true);
+  for(const g of guards)if(g.img!==3)stride(g,g,!!(chase||g.post));
   const target=nextTarget(),dx=target.x-cub.x,dy=target.y-cub.y;
   const arrow=['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];
   const values={score:'★ '+(goal-stars.size)+'/'+goal,life:'♥'.repeat(lives),
     time:Math.floor(Math.ceil(left)/60)+':'+String(Math.ceil(left)%60).padStart(2,'0'),
     next:(stars.size?'★ ':'EXIT ')+arrow,
-    hint:debug?'Navigation · N to hide':alarm?'Run!':!stars.size?'Reach the exit':shield?'Protected':chase?'Stay out of sight':'Tap a path or ★'};
+    hint:debug?'Navigation · N to hide':alarm?'Run!':boost?'⚡ '+boost.toFixed(1)+'s'+(chase?' · Pursuit!':''):!stars.size?'Reach the exit':shield?'Protected':chase?'All patrols chasing!':'★ Stars   ⚡ Speed'};
   for(const id in values){const el=$('#'+id);if(el.textContent!==values[id])el.textContent=values[id]}
   draw(now/1000);frame=requestAnimationFrame(tick);
 }
@@ -344,7 +395,8 @@ function visible(p,pad=60){
 function draw(t){
   const c=ctx,{x,y,w,h,scale}=camera;
   c.setTransform(1,0,0,1,0,0);
-  c.drawImage(park,2*x,2*y,2*w,2*h,0,0,canvas.width,canvas.height);
+  park.style.transform='translate3d('+(-x*camera.px)+'px,'+(-y*camera.py)+'px,0)';
+  c.clearRect(0,0,canvas.width,canvas.height);
   c.setTransform(scale,0,0,scale,-x*scale,-y*scale);
   if(debug){
     if(!debugMap){
@@ -355,6 +407,20 @@ function draw(t){
     }
     c.drawImage(debugMap,-1,-1,cols*2,rows*2);
     for(const line of trails)for(const [u,v] of line)if(visible({x:u,y:v}))circle(u,v,2,'white');
+  }
+  for(const s of scanners){
+    if(!visible(s))continue;
+    circle(s.x,s.beam,19,'#ef271841');
+    c.strokeStyle='#bd211b';c.lineWidth=1.3;c.stroke();
+    label('!',s.x,s.beam,15,'#a6150d');
+  }
+  for(const item of boosts){
+    if(!visible(item))continue;
+    c.save();c.translate(item.x,item.y+Math.sin(t*4)*1.5);
+    circle(0,0,16,'#0e343b');c.strokeStyle='#49ffef';c.lineWidth=2;c.stroke();
+    c.fillStyle='#6bfff1';c.beginPath();c.moveTo(4,-12);c.lineTo(-8,2);c.lineTo(-1,2);
+    c.lineTo(-4,12);c.lineTo(8,-2);c.lineTo(1,-2);c.closePath();c.fill();
+    c.restore();
   }
   for(const g of guards){
     if(!visible(g,100))continue;
@@ -388,7 +454,7 @@ function draw(t){
     if(!visible(g))continue;
     const a=g.x,b=g.y;
     c.save();c.translate(a,b);c.scale(.4,.4);
-    c.shadowColor='#271807be';c.shadowBlur=4;c.shadowOffsetY=3;
+
     if(g.img===3){
       c.rotate(g.angle-Math.PI/2);
       c.drawImage(jeep,-44,-44,88,88);
@@ -404,9 +470,9 @@ function draw(t){
       }
     }
     c.restore();
-    if(g.post||sees(g,cub)){
-      circle(a+10,b-23,8,g.post?'#1766c7':'#c71b22');
-      label(g.post?'⚑':'!',a+10,b-23,13);
+    if(chase||g.post||sees(g,cub)){
+      circle(a+10,b-23,8,g.post&&!chase?'#1766c7':'#c71b22');
+      label(g.post&&!chase?'⚑':'!',a+10,b-23,13);
     }
   }
   for(const v of visitors){
@@ -422,9 +488,11 @@ function draw(t){
     c.save();c.translate(drone.x,drone.y-13+2*Math.sin(t*6));sprite(8,43,43);c.restore();
   }
   c.save();c.translate(cub.x,cub.y);
-  c.strokeStyle=alarm?'#ff3728':shield?'#93edff':'#fff6d4';c.lineWidth=1.6;
+  c.strokeStyle=alarm?'#ff3728':boost?'#28ffef':shield?'#93edff':'#fff6d4';c.lineWidth=1.6;
   c.beginPath();c.arc(0,0,21,0,Math.PI*2);c.stroke();
-  c.shadowColor='#291407';c.shadowBlur=5;c.shadowOffsetY=3;
+  if(boost){
+    c.beginPath();c.arc(0,0,24,-Math.PI/2,-Math.PI/2+Math.PI*2*boost/3.5);c.strokeStyle='#00ded3';c.lineWidth=3;c.stroke();
+  }
   c.scale(.44,.44);gait(tigerMotion,0);c.restore();
   if(alarm){
     rect(cub.x-19,cub.y+15,38,6,3,'white');rect(cub.x-18,cub.y+16,36*alarm,4,2,'#d62822');
