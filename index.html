@@ -9,7 +9,7 @@
 <main id="menu">
  <div class="location">VANDALUR ZOO &nbsp; / &nbsp; CHENNAI</div>
  <h1>TIGER <b>RUSH</b></h1>
- <p>Collect the stars. Evade patrols. Escape.</p>
+ <p>Collect stars. Dodge police. Escape.</p>
  <div class="levels">
   <button disabled>Easy <small>Garden · 3 ★</small></button>
   <button disabled>Medium <small>Lake · 6 ★</small></button>
@@ -17,9 +17,9 @@
  </div>
 </main>
 <section id="play" hidden>
- <header><button id="home" aria-label="Choose level">←</button><canvas id="worried" width="96" height="96" aria-label="Worried tiger"></canvas><strong id="score"></strong><span id="life"></span><strong id="time"></strong></header>
+ <header><button id="home" aria-label="Choose level">←</button><canvas id="worried" width="96" height="96" aria-label="Worried tiger"></canvas><strong id="score"></strong><span id="life"></span><span id="heat">WANTED <b id="wanted"></b></span><strong id="time"></strong></header>
  <div class="viewport"><canvas id="board" width="900" height="700" aria-label="Tap stars to move. Avoid red lights. Follow the arrow to the exit."></canvas></div>
- <footer><button id="zoom" aria-label="Toggle zoom">+</button><p id="hint" aria-live="polite"></p><button id="next" aria-label="Move to next target">★ →</button></footer>
+ <footer><button id="zoom" aria-label="Toggle zoom">+</button><p id="hint" aria-live="polite"></p><button id="dodge" title="Dodge (Space)">Dodge</button><button id="next" aria-label="Move to next target">★ →</button></footer>
 </section>
 <main id="result" hidden>
  <canvas class="face" width="360" height="360"></canvas><h2></h2><p></p>

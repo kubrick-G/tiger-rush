@@ -155,17 +155,19 @@ function finish(title,won=false){
 }
 const point=(x,y)=>center(snap({x,y}));
 const levels=[
-  {spawn:[26,430],stars:[[242,430],[456,164],[242,32]],exit:[574,32],lives:3,speed:38,seconds:120,
-    patrols:[[574,296,26,296,1],[358,32,358,164,2]],
+  {spawn:[26,430],stars:[[242,430],[456,164],[242,32]],exit:[574,32],lives:3,speed:78,seconds:120,
+    patrols:[[574,296,26,296,1],[358,32,358,164,2],[26,164,242,164,1],[574,32,574,164,1]],
     bolts:[[134,430],[456,228],[386,32]],lights:[[306,296],[490,32]],people:[[266,398],[536,135]]},
-  {spawn:[142,92],stars:[[166,178],[310,270],[468,134],[684,126],[574,224],[496,284]],exit:[402,438],lives:2,speed:50,seconds:150,
-    patrols:[[548,122,272,138,3],[718,348,598,246,2],[356,330,182,260,1],[770,174,682,124,4]],
+  {spawn:[142,92],stars:[[166,178],[310,270],[468,134],[684,126],[574,224],[496,284]],exit:[402,438],lives:2,speed:90,seconds:150,
+    patrols:[[548,122,272,138,3],[718,348,598,246,2],[356,330,182,260,1],[770,174,682,124,4],[270,138,166,178,1],[466,134,544,122,1],[448,330,500,284,1]],
     bolts:[[220,166],[324,204],[580,120],[744,200],[448,330]],lights:[[256,270],[638,120],[600,256]],people:[[337,131],[557,247]]},
-  {spawn:[72,258],stars:[[290,252],[790,258],[1060,396],[1380,211],[1640,46],[1970,312],[2490,242],[2796,430],[3110,254]],exit:[3650,277],lives:1,speed:68,seconds:180}
+  {spawn:[72,258],stars:[[290,252],[790,258],[1060,396],[1380,211],[1640,46],[1970,312],[2490,242],[2796,430],[3110,254]],exit:[3650,277],lives:1,speed:99,seconds:180}
 ];
 const stations=[
   [636,260,460,258,1],[1118,258,914,440,1],[1380,232,1788,267,3],[2270,244,1930,310,2],
-  [2590,402,2918,355,4],[3400,99,3020,236,1],[1460,70,1795,160,2]
+  [2590,402,2918,355,4],[3400,99,3020,236,1],[1460,70,1795,160,2],
+  [400,258,242,252,1],[935,440,794,290,1],[1660,258,1480,258,1],
+  [1990,310,2210,250,1],[2880,252,2530,242,1],[3240,238,3420,82,1]
 ];
 let visitors;
 const camera={x:0,y:0,w:0,h:0,scale:1};
@@ -175,10 +177,38 @@ let frame,drone,level,goal,lives,stars,cub,path,guards,start,previous,deadline,c
 let debug=false,zoom=1,debugMap,boosts,boost,velocity,pursuitTick,scanners;
 const lightning=[[403,258],[880,429],[1170,258],[1494,68],[1844,282],[2084,292],[2310,242],[2640,422],[3058,252],[3320,205]];
 const towers=[[680,260],[1220,255],[1840,279],[2380,241],[3030,242],[3280,223]];
+let heat=0,evade=0,cooldown=0,lastSiren=-10;
+const dodgeButton=$('#dodge');
+function dodge(){
+  if(!running||cooldown>0)return;
+  evade=.56;cooldown=2.4;
+  chirp([340,660],.06,'triangle');
+}
+dodgeButton.onclick=dodge;
 function startPursuit(){
-  chase=7+level;
+  const now=performance.now()/1000;
+  if(now-lastSiren>2.5){chirp([545,765,545,765],.12,'triangle');lastSiren=now}
+  heat=Math.min(5,heat+1);
+  chase=8+level+heat*.6;
   pursuitTick=0;
-  for(const g of guards){g.post=null}
+  for(const g of guards)g.post=null;
+}
+// Look one short stretch ahead, following turns on the chosen trail.
+function cutoff(){
+  let origin=cub,budget=58+heat*6;
+  for(const p of path){
+    const length=dist(origin,p);
+    if(length>budget)return {x:origin.x+(p.x-origin.x)*budget/length,y:origin.y+(p.y-origin.y)*budget/length};
+    budget-=length;origin=p;
+  }
+  if(!path.length&&keys.size){
+    const a=cub.angle||0;
+    for(let r=budget;r>10;r-=10){
+      const q={x:cub.x+Math.cos(a)*r,y:cub.y+Math.sin(a)*r};
+      if(clear(cub,q))return q;
+    }
+  }
+  return origin;
 }
 function scanPosition(s,time){
   return s.y+Math.sin(time*2.6+s.x)*14;
@@ -226,6 +256,7 @@ canvas.onpointerdown=e=>{
 };
 window.onkeydown=e=>{
   if(!running)return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)dodge();return}
   if(e.code==='KeyN'&&!e.repeat){debug=!debug;return}
   if(!directions[e.code])return;
   e.preventDefault();keys.add(e.code);path=[];
@@ -233,7 +264,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys.delete(e.code);
 window.onblur=()=>keys.clear();
 function begin(i){
-  stop();level=i;goal=3+i*3;
+  stop();heat=evade=cooldown=0;lastSiren=-10;level=i;goal=3+i*3;
   zoom=1; $("#zoom").textContent="+";
   const mode=levels[i];
   loadLayout(i,mode.spawn);
@@ -251,7 +282,7 @@ function begin(i){
   visitors.forEach(v=>v.scared=false);
   guards=(mode.patrols||stations).map(([x,y,u,v,img],j)=>{
     const a=point(x,y),b=point(u,v);
-    return {...a,a,b,img,path:[],end:b,home:x,angle:Math.PI,phase:j/6,lastX:a.x,lastY:a.y,replan:0};
+    return {...a,a,b,img,aim:{},path:[],end:b,flank:j%3===1||img===3,angle:Math.atan2(b.y-a.y,b.x-a.x),phase:j/6,lastX:a.x,lastY:a.y,replan:0};
   });
   screen('play');running=true;resize();
   start=previous=performance.now();
@@ -287,20 +318,21 @@ function sees(g,p){
 }
 function step(dt,left){
   chase=Math.max(0,chase-dt);shield=Math.max(0,shield-dt);
-  boost=Math.max(0,boost-dt);
-  const speed=boost?199:chase?124:106;
+  boost=Math.max(0,boost-dt);evade=Math.max(0,evade-dt);cooldown=Math.max(0,cooldown-dt);
+  if(!chase)heat=0;
+  const speed=evade?229:boost?180:chase?119:106;
   velocity+=(speed-velocity)*(1-Math.exp(-dt*16));
   if(!keys.size&&!path.length)velocity=0;
   const travel=dt*velocity;
   if(keys.size)steer(travel);else advance(cub,path,travel);
   for(const item of boosts){
     if(dist(item,cub)>13||!clear(cub,item))continue;
-    boosts.delete(item);boost=3.5;
+    boosts.delete(item);boost=1.85;
     chirp([480,720,960,1440],.066,'triangle');
   }
   for(const s of stars){
     if(dist(s,cub)>10||!clear(cub,s))continue;
-    stars.delete(s);startPursuit();shield=Math.max(shield,[1.3,.9,.62][level]);alarm=0;
+    stars.delete(s);startPursuit();shield=Math.max(shield,[.66,.39,.26][level]);alarm=0;
     callTiger();chirp(stars.size?[784,1047,1319]:[659,784,1047,1319,1568]);
   }
   if(!stars.size&&dist(cub,exit)<12&&clear(cub,exit))return finish('Free at last!',true);
@@ -316,14 +348,14 @@ function step(dt,left){
   const oldAlarm=alarm;
   alarm=0;
   function detect(observer,seen,limit){
-    observer.lock=seen&&!shield?(observer.lock||0)+dt/limit:0;
+    observer.lock=seen&&!shield&&!evade?(observer.lock||0)+dt/limit:0;
     alarm=Math.max(alarm,observer.lock);
   }
   if(drone){
     const target=chase?cub:{x:1730,y:118};
-    const f=Math.min(1,dt*(chase?80:50)/(dist(drone,target)||1));
+    const f=Math.min(1,dt*(chase?108+heat*3:50)/(dist(drone,target)||1));
     drone.x+=(target.x-drone.x)*f;drone.y+=(target.y-drone.y)*f;
-    detect(drone,chase&&dist(drone,cub)<18,.94);
+    detect(drone,chase&&dist(drone,cub)<19,.66);
   }
   for(const s of scanners){
     s.beam=scanPosition(s,seconds-left);
@@ -336,13 +368,22 @@ function step(dt,left){
   }
   pursuitTick-=dt;
   const update=chase>0&&pursuitTick<=0;
-  if(update){alertField(cub);pursuitTick=.32}
+  if(update){alertField(cub);pursuitTick=.24}
+  const lead=chase?cutoff():cub;
+  let spotted=false;
   let planned=false;
   for(const g of guards){
     if(g.post&&dist(g,g.post)<3){g.post=null;g.goal=null}
     if(dist(g,g.end)<3)g.end=g.end===g.a?g.b:g.a;
     if(chase){
-      if(update)g.path=intercept(g,cub);
+      // Responders on open ground steer each step. Others share the route field.
+      const near=Math.abs(g.x-cub.x)<280&&Math.abs(g.y-cub.y)<230;
+      const ambush=near&&g.flank&&dist(g,cub)>38&&dist(g,lead)<dist(g,cub)&&clear(g,lead);
+      const target=ambush?lead:cub;
+      if(near&&clear(g,target)){
+        g.aim.x=target.x;g.aim.y=target.y;
+        g.path[0]=g.aim;g.path.length=1;
+      }else if(update||!g.path.length||g.path[0]===g.aim)g.path=intercept(g,cub);
       g.goal=null;
     }else{
       const target=g.post||g.end;
@@ -352,16 +393,23 @@ function step(dt,left){
       }
     }
     const fast=!!(g.post||chase);
-    const speed=(g.img===3?(fast?97:61):levels[level].speed*(fast?1.28:.56))*(left<=30?1.18:1);
-    advance(g,g.path,speed*dt);
-
-    g.range=[54,68,76][level];
-    detect(g,sees(g,cub),[1.2,1.04,.96][level]);
+    const pace=levels[level].speed;
+    const sprint=pace+heat*5+(g.img===3?16:0)+(g.flank?0:5);
+    advance(g,g.path,dt*(fast?sprint:pace*.46)*(left<=30?1.1:1));
+    g.range=[65,76,88][level]+heat*3;
+    const sight=sees(g,cub);
+    if(sight&&!evade)spotted=true;
+    const close=dist(g,cub)<16;
+    detect(g,sight,close?[.34,.24,.19][level]:[.98,.8,.69][level]);
+  }
+  if(spotted){
+    if(!chase)startPursuit();
+    chase=Math.max(chase,3);
   }
   if(alarm&&!oldAlarm)chirp([240,370,240],.075,'triangle');
   if(alarm>=1){
     if(--lives===0)return finish('Safely caught');
-    shield=3;alarm=0;chirp([360,180,90],.13);
+    shield=2;alarm=0;chirp([360,180,90],.13);
   }
 }
 function tick(now){
@@ -380,10 +428,12 @@ function tick(now){
   for(const g of guards)if(g.img!==3)stride(g,g,!!(chase||g.post));
   const target=nextTarget(),dx=target.x-cub.x,dy=target.y-cub.y;
   const arrow=['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];
-  const values={score:'★ '+(goal-stars.size)+'/'+goal,life:'♥'.repeat(lives),
+  const wait=cooldown>0;
+  if(dodgeButton.disabled!==wait)dodgeButton.disabled=wait;
+  const values={wanted:'★'.repeat(heat)+'☆'.repeat(5),dodge:wait?cooldown.toFixed(1)+'s':'Dodge',score:'★ '+(goal-stars.size)+'/'+goal,life:'♥'.repeat(lives),
     time:Math.floor(Math.ceil(left)/60)+':'+String(Math.ceil(left)%60).padStart(2,'0'),
     next:(stars.size?'★ ':'EXIT ')+arrow,
-    hint:debug?'Navigation · N to hide':alarm?'Run!':boost?'⚡ '+boost.toFixed(1)+'s'+(chase?' · Pursuit!':''):!stars.size?'Reach the exit':shield?'Protected':chase?'All patrols chasing!':'★ Stars   ⚡ Speed'};
+    hint:debug?'Navigation · N to hide':evade?'Dodging':alarm?'Spotted!':boost?'⚡ '+boost.toFixed(1)+'s':!stars.size?'Find exit':shield?'Safe':chase?'Pursuit':'Tap ★'};
   for(const id in values){const el=$('#'+id);if(el.textContent!==values[id])el.textContent=values[id]}
   draw(now/1000);frame=requestAnimationFrame(tick);
 }
@@ -454,7 +504,7 @@ function draw(t){
     for(const p of path)c.lineTo(p.x,p.y);
     c.lineCap='round';c.setLineDash([.2,8]);c.lineWidth=4;c.strokeStyle='#063c39';c.stroke();
     c.lineWidth=2;c.strokeStyle='#fff';c.stroke();c.restore();
-    const target=path.at(-1);circle(target.x,target.y,4,'#0b5545');
+    const target=path.at(-1);if(dist(target,cub)>25)circle(target.x,target.y,4,'#0b5545');
   }
   if(visible(exit)){
     rect(exit.x-23,exit.y-13,46,26,5,stars.size?'#222e26':'#03764e');
@@ -474,6 +524,10 @@ function draw(t){
     if(g.img===3){
       c.rotate(g.angle-Math.PI/2);
       c.drawImage(jeep,-44,-44,88,88);
+      if(chase){
+        rect(-15,-3,15,7,2,Math.sin(t*12)>0?'#ff3030':'#751114');
+        rect(0,-3,15,7,2,Math.sin(t*12)>0?'#102987':'#65d6ff');
+      }
     }else{
       c.translate(0,-22);
       gait(g,g.img===2?2:1);
@@ -504,11 +558,14 @@ function draw(t){
     c.save();c.translate(drone.x,drone.y-13+2*Math.sin(t*6));sprite(8,43,43);c.restore();
   }
   c.save();c.translate(cub.x,cub.y);
-  c.strokeStyle=alarm?'#ff3728':boost?'#28ffef':shield?'#93edff':'#fff6d4';c.lineWidth=1.6;
-  c.beginPath();c.arc(0,0,21,0,Math.PI*2);c.stroke();
-  if(boost){
-    c.beginPath();c.arc(0,0,24,-Math.PI/2,-Math.PI/2+Math.PI*2*boost/3.5);c.strokeStyle='#00ded3';c.lineWidth=3;c.stroke();
+  if(boost||evade){
+    c.save();c.rotate(cub.angle||0);c.strokeStyle=evade?'#fff':'#54fff6';c.lineWidth=1.6;
+    for(const i of [-1,0,1]){
+      c.beginPath();c.moveTo(-20,i*5);c.lineTo(-30-(i?0:7),i*5);c.stroke();
+    }
+    c.restore();
   }
+  if(evade)c.translate(0,-9*Math.sin(Math.PI*evade/.56));
   c.scale(.44,.44);gait(tigerMotion,0);c.restore();
   if(alarm){
     rect(cub.x-19,cub.y+15,38,6,3,'white');rect(cub.x-18,cub.y+16,36*alarm,4,2,'#d62822');

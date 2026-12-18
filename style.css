@@ -106,3 +106,20 @@ body:has(#play:not([hidden])) #sound{top:6px;right:8px;bottom:auto}
 .viewport{position:relative;min-height:0;overflow:hidden;isolation:isolate}
 .viewport img{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;max-width:none;user-select:none}
 #play #board{position:absolute;inset:0;box-shadow:none}
+
+#play header{gap:clamp(6px,3vw,46px)}
+#heat{font:700 10px Arial;letter-spacing:.15em;color:#d8dfdc}
+#wanted{display:block;font:700 19px Arial;color:#ff734a;letter-spacing:1px}
+#dodge{min-width:96px;font-size:17px;background:#174642;border:1px solid #55dfce;border-radius:9px;box-shadow:none}
+#dodge:disabled{opacity:.64}
+#play #hint{flex:1}
+@media(max-width:580px){
+ #play #worried{display:none}
+ #play header{font-size:15px;gap:8px;padding:0 52px}
+ #wanted{font-size:13px;letter-spacing:0}
+ #play #life{font-size:12px;letter-spacing:0}
+ #dodge{min-width:68px;font-size:14px}
+ #play footer{padding:0 6px;gap:5px}
+ #next{min-width:65px;font-size:17px}
+ #play #hint{font-size:13px}
+}
