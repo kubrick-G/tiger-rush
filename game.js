@@ -80,16 +80,16 @@ function sprite(index, w, h) {
   );
 }
 
-const growl = new Audio("assets/growl.mp3");
-growl.volume = 0.48;
-let lastCall = -Infinity,
-  tigerMotion;
+const caughtRoar = new Audio("assets/tiger-caught.mp3");
+caughtRoar.volume = 0.72;
+const escapeMeow = new Audio("assets/cat-escape.mp3");
+escapeMeow.volume = 0.78;
+let tigerMotion;
 
-function callTiger() {
-  if (muted || performance.now() - lastCall < 5500) return;
-  lastCall = performance.now();
-  growl.currentTime = 0;
-  growl.play().catch(() => {});
+function playEndClip(clip) {
+  if (muted) return;
+  clip.currentTime = 0;
+  clip.play().catch(() => {});
 }
 
 // Audio setup (unlocked on first interaction regardless of mute state)
@@ -236,7 +236,8 @@ function chirp(notes, length = 0.1, wave = "sine") {
 $("#sound").onclick = (e) => {
   ensureAudio();
   muted = !muted;
-  growl.muted = muted;
+  caughtRoar.muted = muted;
+  escapeMeow.muted = muted;
   e.currentTarget.classList.toggle("muted", muted);
   e.currentTarget.setAttribute("aria-label", muted ? "Enable sounds" : "Mute sounds");
   e.currentTarget.blur();
@@ -310,7 +311,10 @@ function screen(id) {
 }
 
 function stop() {
-  growl.pause();
+  caughtRoar.pause();
+  caughtRoar.currentTime = 0;
+  escapeMeow.pause();
+  escapeMeow.currentTime = 0;
   running = false;
   paused = false;
   cancelAnimationFrame(frame);
@@ -436,8 +440,6 @@ function begin(i) {
   running = true;
   paused = false;
   chirp([330], 0.04);
-  lastCall = -Infinity;
-  callTiger();
   tick(previous);
 }
 
@@ -452,6 +454,7 @@ function finish(title, won = false) {
   if (size) portrait.drawImage(cast, won ? 2 * size : size, 0, size, size, 0, 0, 360, 360);
   $("h2").textContent = title;
   $("#result p").textContent = "★ " + (goal - stars.size) + " / " + goal + "  ·  " + ["Easy", "Medium", "Hard"][level];
+  playEndClip(won ? escapeMeow : caughtRoar);
   chirp(won ? [523, 659, 784, 1047, 784, 1047] : [392, 330, 220, 165], 0.14, "triangle");
   if (won) {
     for (let i = 0; i < 45; i++) {
@@ -695,7 +698,6 @@ function step(dt, left) {
         chase = [6, 7, 8][level];
         alarm = 0;
         shield = Math.max(shield, [0.55, 0.45, 0.35][level]);
-        callTiger();
         chirp(stars.size ? [784, 1047, 1319] : [659, 784, 1047, 1319, 1568]);
       }
       if (i === 8 && !stars.size) return finish("Free at last!", true);
