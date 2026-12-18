@@ -1,1577 +1,445 @@
-(() => {
-  "use strict";
-
-  const TILE = 40;
-  const COLS = 25;
-  const ROWS = 17;
-
-  // Map legend:
-  // # = Building / Wall
-  // . = Lit Road (Police/Vet/Res can walk; Drone sees here unless Blackout)
-  // , = Dark Alley (Police Jeep CANNOT enter; Drone blind here)
-  // ~ = Monsoon Puddle (Washes active scent trail clean)
-  // F = Fuse Box (12s Quadrant Blackout)
-  // D = Stray Dog / Bush Decoy (Sends fake WhatsApp ping across map)
-  // K = Sanctuary Clue (3 needed to unlock Gate)
-  // G = Guindy Sanctuary Gate (Win exit once 3/3 Clues collected)
-  // S = Tiger Start | P = Police Start | V = Vet Start | R = Resident Start
-  const RAW_MAP = [
-    "#########################",
-    "#K..F....~.....~....F..G#",
-    "#.###.###.##.##.###.###.#",
-    "#....D......P......D....#",
-    "#.#,#.#.####.####.#.#,#.#",
-    "#.,,,.#.#.......#.#.,,,.#",
-    "#.#,#.#.#.##,##.#.#.#,#.#",
-    "#S..~.......R.......~...#",
-    "#.#,#.#.#.##,##.#.#.#,#.#",
-    "#.,,,.#.#...V...#.#.,,,.#",
-    "#.#,#.#.####.####.#.#,#.#",
-    "#..D.~.............~.D..#",
-    "#.###.###.##.##.###.###.#",
-    "#F..,,,.....K.....,,,..F#",
-    "#.###.###.##.##.###.###.#",
-    "#..R.....~.....~.....R.K#",
-    "#########################"
-  ];
-
-  const CLUE_META = [
-    { label: "RESERVOIR WATER", icon: "💧" },
-    { label: "GUINDY THICKET", icon: "🌿" },
-    { label: "FOREST TRAIL", icon: "🐾" }
-  ];
-
-  const DIRS = {
-    up: { x: 0, y: -1 },
-    down: { x: 0, y: 1 },
-    left: { x: -1, y: 0 },
-    right: { x: 1, y: 0 }
-  };
-  const DIR_LIST = [DIRS.up, DIRS.down, DIRS.left, DIRS.right];
-
-  // DOM refs
-  const canvas = document.getElementById("gameCanvas");
-  const ctx = canvas.getContext("2d");
-
-  const startOverlay = document.getElementById("startOverlay");
-  const endOverlay = document.getElementById("endOverlay");
-  const helpOverlay = document.getElementById("helpOverlay");
-  const alertBanner = document.getElementById("alertBanner");
-
-  const phaseLabel = document.getElementById("phaseLabel");
-  const phaseDot = document.getElementById("phaseDot");
-  const timerBox = document.getElementById("timerBox");
-  const cluesValue = document.getElementById("cluesValue");
-  const evadesValue = document.getElementById("evadesValue");
-  const scentValue = document.getElementById("scentValue");
-  const dashFill = document.getElementById("dashFill");
-
-  const endEyebrow = document.getElementById("endEyebrow");
-  const endTitle = document.getElementById("endTitle");
-  const endDesc = document.getElementById("endDesc");
-  const summaryGrid = document.getElementById("summaryGrid");
-
-  const startStandardBtn = document.getElementById("startStandardBtn");
-  const startDemoBtn = document.getElementById("startDemoBtn");
-  const restartBtn = document.getElementById("restartBtn");
-  const menuBtn = document.getElementById("menuBtn");
-  const muteBtn = document.getElementById("muteBtn");
-  const helpBtn = document.getElementById("helpBtn");
-  const closeHelpBtn = document.getElementById("closeHelpBtn");
-
-  // --- Lightweight Web Audio Synthesizer ---
-  class SoundFX {
-    constructor() {
-      this.ctx = null;
-      this.muted = false;
+const $=s=>document.querySelector(s), canvas=$('canvas'), ctx=canvas.getContext('2d');
+const sprites=['cast','map','jeep','tiger','police','ranger','tiger-y','police-y','ranger-y'].map(name=>{
+  const img=new Image(); img.src='assets/'+name+'.png'; return img;
+});
+const [cast,park,jeep]=sprites;
+const landscape=document.createElement('canvas');
+landscape.width=1350;landscape.height=1050;
+// Align each planting bed and path to its corresponding walkable boundaries.
+function preparePark(){
+  const bg=landscape.getContext('2d');
+  const rows=[0,58,141,186,273,318,405,466];
+  const outer=[0,46,229,257,344,372,556,600];
+  const middle=[0,46,135,156,444,467,556,600];
+  for(let r=0;r<7;r++){
+    if(r%2===0){
+      bg.drawImage(park,0,rows[r]*park.height/466,park.width,(rows[r+1]-rows[r])*park.height/466,0,r*150,1350,150);
+      continue;
     }
-    unlock() {
-      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AC();
-      }
-      if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
-      }
-    }
-    tone(freq, dur, type = "sine", vol = 0.08, slideTo = null) {
-      if (this.muted || !this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
-    }
-    clue() {
-      this.tone(523.25, 0.1, "triangle", 0.1);
-      setTimeout(() => this.tone(659.25, 0.12, "triangle", 0.1), 70);
-      setTimeout(() => this.tone(783.99, 0.18, "triangle", 0.11), 140);
-    }
-    wash() {
-      this.tone(420, 0.18, "sine", 0.08, 190);
-    }
-    blackout() {
-      this.tone(240, 0.28, "sawtooth", 0.07, 65);
-    }
-    decoy() {
-      this.tone(640, 0.09, "square", 0.05, 880);
-      setTimeout(() => this.tone(720, 0.11, "square", 0.05, 520), 90);
-    }
-    alert() {
-      this.tone(880, 0.08, "square", 0.05);
-      setTimeout(() => this.tone(1100, 0.12, "square", 0.05), 85);
-    }
-    dash() {
-      this.tone(190, 0.16, "triangle", 0.09, 440);
-    }
-    evade() {
-      this.tone(330, 0.14, "sawtooth", 0.09, 660);
-      setTimeout(() => this.tone(550, 0.22, "triangle", 0.09, 280), 110);
-    }
-    win() {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-        setTimeout(() => this.tone(f, 0.22, "triangle", 0.11), idx * 95);
-      });
-    }
-    lose() {
-      [392, 349.23, 293.66, 220].forEach((f, idx) => {
-        setTimeout(() => this.tone(f, 0.24, "sawtooth", 0.07), idx * 110);
-      });
+    const src=r===3?middle:outer;
+    const dst=r===3?[0,1,2,3,6,7,8,9]:[0,1,3,4,5,6,8,9];
+    for(let k=1;k<src.length;k++){
+      bg.drawImage(park,src[k-1]*park.width/600,rows[r]*park.height/466,
+        (src[k]-src[k-1])*park.width/600,(rows[r+1]-rows[r])*park.height/466,
+        dst[k-1]*150,r*150,(dst[k]-dst[k-1])*150,150);
     }
   }
-  const sfx = new SoundFX();
+}
+park.onload=preparePark;
+if(park.complete&&park.naturalWidth)preparePark();
+function sprite(index,w,h){
+  if(!cast.naturalWidth)return;
+  const size=cast.naturalWidth/3;
+  ctx.drawImage(cast,index%3*size,Math.floor(index/3)*size,size,size,-w/2,-h/2,w,h);
+}
+const growl=new Audio('assets/growl.mp3');
+growl.volume=.48;
+let lastCall=-Infinity, tigerMotion;
+function callTiger(){
+  if(muted||performance.now()-lastCall<5500)return;
+  lastCall=performance.now();
+  growl.currentTime=0;
+  growl.play().catch(()=>{});
+}
 
-  // --- Game State ---
-  let state = null;
-  let lastDuration = 120;
-  let rafId = null;
-  let lastFrameTime = 0;
-
-  const keys = {
-    up: false,
-    down: false,
-    left: false,
-    right: false,
-    shift: false
-  };
-  let desiredDir = null;
-
-  function key(c, r) {
-    return `${c},${r}`;
-  }
-
-  function tileCenter(c, r) {
-    return { x: c * TILE + TILE / 2, y: r * TILE + TILE / 2 };
-  }
-
-  function worldToTile(x, y) {
-    return {
-      col: Math.max(0, Math.min(COLS - 1, Math.floor(x / TILE))),
-      row: Math.max(0, Math.min(ROWS - 1, Math.floor(y / TILE)))
-    };
-  }
-
-  function getQuadrant(col, row) {
-    const east = col >= 12 ? 1 : 0;
-    const south = row >= 8 ? 2 : 0;
-    return east + south; // 0: NW, 1: NE, 2: SW, 3: SE
-  }
-
-  function isWalkableFor(tileChar, role) {
-    if (tileChar === "#") return false;
-    if (tileChar === "G" && role !== "tiger") return false;
-    if (role === "police" && tileChar === ",") return false; // Jeep cannot fit narrow dark alleys
-    return true;
-  }
-
-  function bfsNextDir(fromCol, fromRow, toCol, toRow, role, grid) {
-    if (fromCol === toCol && fromRow === toRow) return null;
-    const visited = new Uint8Array(COLS * ROWS);
-    const parent = new Int16Array(COLS * ROWS).fill(-1);
-    const queue = [];
-
-    const startIdx = fromRow * COLS + fromCol;
-    const targetIdx = toRow * COLS + toCol;
-    visited[startIdx] = 1;
-    queue.push(startIdx);
-
-    let head = 0;
-    let found = false;
-    while (head < queue.length) {
-      const curr = queue[head++];
-      if (curr === targetIdx) {
-        found = true;
-        break;
-      }
-      const c = curr % COLS;
-      const r = Math.floor(curr / COLS);
-      for (const d of DIR_LIST) {
-        const nc = c + d.x;
-        const nr = r + d.y;
-        if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-        const nIdx = nr * COLS + nc;
-        if (visited[nIdx]) continue;
-        if (!isWalkableFor(grid[nr][nc], role)) continue;
-        visited[nIdx] = 1;
-        parent[nIdx] = curr;
-        queue.push(nIdx);
-      }
+// Short low impacts plus a granular dirt scuff. Generate reusable buffers once.
+const steps=[];
+function footfall(paw,volume,pan){
+  if(!audio||muted||volume<.02)return;
+  const kind=(paw?0:3)+Math.floor(Math.random()*3);
+  if(!steps[kind]){
+    const rate=audio.sampleRate;
+    const buf=audio.createBuffer(1,Math.floor(rate*.21),rate);
+    const samples=buf.getChannelData(0);
+    let low=0;
+    for(let i=0;i<samples.length;i++){
+      const t=i/rate,noise=Math.random()*2-1;
+      low+=(noise-low)*(paw?.035:.08);
+      const thud=Math.sin(2*Math.PI*(paw?98:138)*t/(1+3*t));
+      const grit=(paw?.09:.2)*noise*Math.exp(-Math.abs(t-.034)*55);
+      samples[i]=Math.min(1,t*420)*((low*1.5+thud*.52)*Math.exp(-t*31)+grit);
     }
-
-    if (!found) return null;
-    let step = targetIdx;
-    while (parent[step] !== -1 && parent[step] !== startIdx) {
-      step = parent[step];
-    }
-    const sc = step % COLS;
-    const sr = Math.floor(step / COLS);
-    return { x: sc - fromCol, y: sr - fromRow };
+    steps[kind]=buf;
   }
-
-  function createMatch(durationSec) {
-    lastDuration = durationSec;
-    const grid = RAW_MAP.map((row) => row.split(""));
-
-    let tigerStart = { col: 1, row: 7 };
-    let policeStart = { col: 12, row: 3 };
-    let vetStart = { col: 12, row: 9 };
-    const residentStarts = [];
-    const clues = [];
-    const fuses = [];
-    const decoys = [];
-    let gatePos = { col: 23, row: 1 };
-
-    let clueIdx = 0;
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const ch = grid[r][c];
-        if (ch === "S") {
-          tigerStart = { col: c, row: r };
-          grid[r][c] = ".";
-        } else if (ch === "P") {
-          policeStart = { col: c, row: r };
-          grid[r][c] = ".";
-        } else if (ch === "V") {
-          vetStart = { col: c, row: r };
-          grid[r][c] = ".";
-        } else if (ch === "R") {
-          residentStarts.push({ col: c, row: r });
-          grid[r][c] = ".";
-        } else if (ch === "K") {
-          const meta = CLUE_META[clueIdx % CLUE_META.length];
-          clues.push({ col: c, row: r, collected: false, label: meta.label, icon: meta.icon });
-          clueIdx++;
-          grid[r][c] = ".";
-        } else if (ch === "F") {
-          fuses.push({ col: c, row: r, quadrant: getQuadrant(c, r), cooldown: 0 });
-          grid[r][c] = ".";
-        } else if (ch === "D") {
-          decoys.push({ col: c, row: r, cooldown: 0 });
-          grid[r][c] = ".";
-        } else if (ch === "G") {
-          gatePos = { col: c, row: r };
-        }
-      }
+  const src=audio.createBufferSource(),gain=audio.createGain(),stereo=audio.createStereoPanner();
+  src.buffer=steps[kind];src.playbackRate.value=.92+Math.random()*.16;
+  gain.gain.value=volume;stereo.pan.value=pan;
+  src.connect(gain).connect(stereo).connect(audio.destination);src.start();
+}
+function stride(actor,point,fast,paw=false){
+  const dx=point.x-actor.lastX,dy=point.y-actor.lastY;
+  actor.lastX=point.x;actor.lastY=point.y;
+  const distance=Math.hypot(dx,dy);
+  actor.moving=distance>.0001;
+  if(!actor.moving)return;
+  actor.vertical=Math.abs(dy)>Math.abs(dx);
+  actor.up=dy<0;
+  if(!actor.vertical)actor.flip=dx<0;
+  actor.fast=fast;
+  const before=actor.phase;
+  actor.phase+=distance/(paw?(fast?1.85:1.52):(fast?1.34:.89));
+  if(Math.floor(before*2)!==Math.floor(actor.phase*2)){
+    footfall(paw,paw?.34:.26/(1+dist(cub,point)*.65),(point.x-4)/6);
+  }
+}
+// Crop boundaries measured per row to keep the full silhouette in each pose.
+const cuts=[
+  [[0,76,152,227,302,378,452,528,600],[0,74,149,224,301,376,451,527,600]],
+  [[0,75,150,225,300,375,454,523,600],[0,72,151,225,300,378,452,524,600]],
+  [[0,75,150,225,300,375,450,525,600],[0,75,150,225,300,375,450,525,600]]
+];
+function gait(actor,kind){
+  if(actor.vertical){
+    const sheet=sprites[6+kind];
+    if(!sheet.naturalWidth)return;
+    const col=actor.moving?Math.floor(actor.phase*6)%6:0;
+    const w=sheet.naturalWidth/6,h=sheet.naturalHeight/2;
+    const offset=kind===2?(actor.up?[10,8,4,0,-6,-12]:[16,12,10,6,2,-2])[col]:0;
+    ctx.save();
+    if(kind===1){
+      ctx.beginPath();ctx.ellipse(0,0,21,48,0,0,Math.PI*2);ctx.clip();
     }
-
-    const tPos = tileCenter(tigerStart.col, tigerStart.row);
-    const pPos = tileCenter(policeStart.col, policeStart.row);
-    const vPos = tileCenter(vetStart.col, vetStart.row);
-
-    const residents = residentStarts.map((rs, idx) => {
-      const rp = tileCenter(rs.col, rs.row);
-      return {
-        x: rp.x,
-        y: rp.y,
-        dir: idx % 2 === 0 ? DIRS.left : DIRS.right,
-        speed: 68,
-        alertCd: 0,
-        target: null
-      };
-    });
-
-    // Rain particles
-    const rainDrops = Array.from({ length: 110 }, () => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * canvas.height,
-      len: 10 + Math.random() * 14,
-      speed: 420 + Math.random() * 240
+    ctx.drawImage(sheet,(col+.12+offset/100)*w,actor.up?h:0,.76*w,h,-26,-46,52,92);
+    ctx.restore();
+    return;
+  }
+  const image=sprites[3+kind];
+  if(!image.naturalWidth)return;
+  const row=actor.fast&&actor.moving?1:0;
+  const frame=actor.moving?Math.floor(actor.phase*8)%8:2;
+  const edges=cuts[kind][row], scale=image.naturalWidth/600;
+  const width=edges[frame+1]-edges[frame];
+  const size=kind?1:1.46;
+  ctx.save();
+  if(actor.flip)ctx.scale(-1,1);
+  ctx.drawImage(image,edges[frame]*scale,row*image.height/2,width*scale,image.height/2,
+    -width*size/2,-50*size,width*size,100*size);
+  ctx.restore();
+}
+let audio, muted=false;
+function chirp(notes, length=.1, wave='sine'){
+  if(muted || !window.AudioContext)return;
+  audio??=new AudioContext();
+  if(audio.state==='suspended')audio.resume();
+  notes.forEach((n,i)=>{
+    const t=audio.currentTime+i*length, o=audio.createOscillator(), g=audio.createGain();
+    o.type=wave;
+    o.frequency.setValueAtTime(n*.72,t);
+    o.frequency.exponentialRampToValueAtTime(n,t+.045);
+    g.gain.setValueAtTime(.001,t);
+    g.gain.exponentialRampToValueAtTime(.13,t+.015);
+    g.gain.exponentialRampToValueAtTime(.001,t+length*1.6);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+length*1.7);
+  });
+}
+$('#sound').onclick=e=>{
+  muted=!muted;growl.muted=muted;e.currentTarget.classList.toggle('muted',muted);
+  e.currentTarget.setAttribute('aria-label',muted?'Enable sounds':'Mute sounds');
+  chirp([440,880]);
+};
+const x=i=>i%9, y=i=>Math.floor(i/9), pos=i=>({x:x(i),y:y(i)});
+const walls=new Set([10,11,13,15,16,28,30,31,32,34,46,47,49,51,52]);
+const open=i=>i>=0&&i<63&&!walls.has(i);
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const visitors=[46,16].map(i=>({...pos(i),scared:false}));
+let frame,drone,held;
+const directions={ArrowLeft:-1,ArrowRight:1,ArrowUp:-9,ArrowDown:9,KeyW:-9,KeyS:9,KeyA:-1,KeyD:1};
+function steer(i,d){
+  if(open(i+d)&&Math.abs(x(i)-x(i+d))<=1)path.push(i+d);
+}
+let running=false,level,goal,lives,stars,cub,path,guards,start,previous,deadline,chase,shield,alarm,seconds;
+function screen(id){
+  for(const el of document.querySelectorAll('main,section'))el.hidden=el.id!==id;
+}
+function stop(){
+  growl.pause();running=false; cancelAnimationFrame(frame); clearTimeout(deadline);
+}
+function menu(){stop();screen('menu');chirp([660,440])}
+$('#home').onclick=$('#choose').onclick=menu;
+$('#retry').onclick=()=>begin(level);
+document.querySelectorAll('#menu button').forEach((el,i)=>el.onclick=()=>begin(i));
+function begin(i){
+  stop();level=i; goal=3+i*3;lives=1;
+  stars=new Set([[56,22,6],[36,0,21,58,42,6],[36,0,3,21,24,58,62,42,6]][i]);
+  visitors.forEach(v=>v.scared=false);
+  tigerMotion={lastX:0,lastY:6,phase:0};held=null;
+  drone=i===2?pos(13):null;
+  cub=pos(54);path=[];chase=shield=alarm=0;
+  // Patrol endpoints, sprite and starting position along each lane.
+  guards=[[18,26,1,.72],[3,57,2,.1],[36,44,3,.68],[5,59,4,.32]]
+    .slice(0,2+i).map(([a,b,img,p])=>({
+      ...pos(a+Math.round(dist(pos(a),pos(b))*p)*(x(a)===x(b)?9:1)),
+      a,b,img,end:b,angle:x(a)===x(b)?Math.PI/2:0
     }));
-
-    state = {
-      status: "playing", // playing | won | lost
-      paused: false,
-      awaitingFirstMove: true,
-      duration: durationSec,
-      timeLeft: durationSec,
-      elapsed: 0,
-      phase: 1,
-      grid,
-      gatePos,
-      gateOpen: false,
-      clues,
-      fuses,
-      decoys,
-      blackouts: [0, 0, 0, 0], // seconds remaining per quadrant
-      scentMap: new Map(), // key -> { col, row, age, maxLife }
-      lastScentTileKey: key(tigerStart.col, tigerStart.row),
-      tiger: {
-        x: tPos.x,
-        y: tPos.y,
-        dir: null,
-        facing: DIRS.right,
-        baseSpeed: 174,
-        prowling: false,
-        dashTimer: 0,
-        dashCooldown: 0,
-        evades: 1,
-        graceTimer: 0,
-        animPhase: 0
-      },
-      police: {
-        x: pPos.x,
-        y: pPos.y,
-        dir: DIRS.left,
-        baseSpeed: 132,
-        mode: "PATROL", // PATROL | TRACKING | ALERT
-        target: null,
-        alertTimer: 0
-      },
-      vet: {
-        x: vPos.x,
-        y: vPos.y,
-        dir: DIRS.up,
-        baseSpeed: 118,
-        mode: "AMBUSH",
-        target: null
-      },
-      drone: {
-        x: 18 * TILE + TILE / 2,
-        y: 2 * TILE + TILE / 2,
-        vx: 90,
-        vy: 60,
-        lock: 0, // 0..1
-        spotting: false,
-        target: null,
-        alertTimer: 0,
-        patrolAngle: 0
-      },
-      heli: {
-        active: false,
-        x: 500,
-        y: 340,
-        t: 0
-      },
-      residents,
-      phase3ResidentSpawned: false,
-      pings: [], // { x, y, life, maxLife, kind: 'alert'|'decoy', label }
-      ripples: [], // { x, y, r, maxR, color, life, maxLife }
-      floaters: [], // { x, y, text, color, life }
-      rainDrops,
-      alertBannerTimer: 0,
-      stats: {
-        clues: 0,
-        trailsWashed: 0,
-        blackoutsUsed: 0,
-        decoysUsed: 0,
-        alertsTriggered: 0
-      }
-    };
-
-    desiredDir = null;
-    updateHud();
+  for(const g of guards)Object.assign(g,{lastX:g.x,lastY:g.y,phase:g.img/5});
+  seconds=[120,105,90][i];start=previous=performance.now();
+  deadline=setTimeout(()=>finish('Time’s up!'),seconds*1000);
+  screen('play');running=true;chirp([330],.04);lastCall=-Infinity;callTiger();tick(start);
+}
+function finish(title,won=false){
+  if(!running)return;
+  stop();screen('result');
+  $('#result').classList.toggle('won',won);
+  const portrait=$('.face').getContext('2d');
+  portrait.clearRect(0,0,360,360);
+  const size=cast.naturalWidth/3;
+  if(size)portrait.drawImage(cast,won?2*size:size,0,size,size,0,0,360,360);
+  $('h2').textContent=title;
+  $('#result p').textContent='★ '+(goal-stars.size)+' / '+goal+'  ·  '+['Easy','Medium','Hard'][level];
+  chirp(won?[523,659,784,1047,784,1047]:[392,330,220,165],.14,'triangle');
+  if(won)for(let i=0;i<45;i++){
+    const piece=document.createElement('div');
+    piece.style.cssText='position:fixed;pointer-events:none;width:11px;height:16px;top:-20px;left:'+Math.random()*98+'%;background:'+['gold','coral','aqua','white'][i%4];
+    document.body.append(piece);
+    piece.animate([{transform:'none'},{transform:'translateY(110vh) rotate(720deg)'}],{duration:1300+Math.random()*1900,delay:Math.random()*500}).onfinish=()=>piece.remove();
   }
-
-  function nearestWalkableTile(col, row, role) {
-    if (isWalkableFor(state.grid[row][col], role)) return { col, row };
-    const visited = new Uint8Array(COLS * ROWS);
-    const queue = [[col, row]];
-    visited[row * COLS + col] = 1;
-    let head = 0;
-    while (head < queue.length) {
-      const [c, r] = queue[head++];
-      for (const d of DIR_LIST) {
-        const nc = c + d.x;
-        const nr = r + d.y;
-        if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-        const idx = nr * COLS + nc;
-        if (visited[idx]) continue;
-        if (isWalkableFor(state.grid[nr][nc], role)) return { col: nc, row: nr };
-        visited[idx] = 1;
-        queue.push([nc, nr]);
-      }
-    }
-    return { col, row };
-  }
-
-  function showBanner(msg, tone = "danger", duration = 2.6) {
-    alertBanner.textContent = msg;
-    alertBanner.className = "alert-banner";
-    if (tone === "calm") alertBanner.classList.add("calm");
-    else if (tone === "warn") alertBanner.classList.add("warn");
-    alertBanner.classList.remove("hidden");
-    if (state) state.alertBannerTimer = duration;
-  }
-
-  function addFloater(x, y, text, color = "#fbbf24") {
-    state.floaters.push({ x, y, text, color, life: 1.25 });
-  }
-
-  function addRipple(x, y, color, maxR = 64) {
-    state.ripples.push({ x, y, r: 6, maxR, color, life: 0.65, maxLife: 0.65 });
-  }
-
-  function triggerPing(col, row, kind, label) {
-    const pos = tileCenter(col, row);
-    state.pings.push({ x: pos.x, y: pos.y, life: 6.0, maxLife: 6.0, kind, label });
-    // Direct Police (snapped to nearest road) & Drone to investigate ping
-    state.police.target = nearestWalkableTile(col, row, "police");
-    state.police.mode = "ALERT";
-    state.police.alertTimer = 6.5;
-
-    state.drone.target = { x: pos.x, y: pos.y };
-    state.drone.alertTimer = 5.5;
-  }
-
-  // --- Smooth Grid Movement (Frame-rate independent, zero center-snap loops) ---
-  function moveGridActor(actor, speed, role, chooseDirFn, dt) {
-    let remaining = speed * dt;
-    let safety = 0;
-    while (remaining > 0.001 && safety++ < 12) {
-      const t = worldToTile(actor.x, actor.y);
-      const center = tileCenter(t.col, t.row);
-      const curKey = key(t.col, t.row);
-
-      // Allow instant 180-degree reversal for player mid-corridor
-      if (role === "tiger" && desiredDir && actor.dir) {
-        if (desiredDir.x === -actor.dir.x && desiredDir.y === -actor.dir.y) {
-          actor.dir = desiredDir;
-          actor.lastTurnKey = null;
-        }
-      }
-
-      const dir = actor.dir || { x: 0, y: 0 };
-      const ahead = (center.x - actor.x) * dir.x + (center.y - actor.y) * dir.y;
-      const offAxis = Math.abs((center.x - actor.x) * dir.y) + Math.abs((center.y - actor.y) * dir.x);
-
-      const atCenter = Math.abs(ahead) <= 0.01 && offAxis <= 0.01;
-      const crossingCenter = ahead > 0.01 && ahead <= remaining;
-
-      if ((atCenter && actor.lastTurnKey !== curKey) || crossingCenter) {
-        if (crossingCenter) remaining -= ahead;
-        actor.x = center.x;
-        actor.y = center.y;
-        actor.lastTurnKey = curKey;
-
-        const nextDir = chooseDirFn(t.col, t.row, actor.dir);
-        if (nextDir) {
-          const nc = t.col + nextDir.x;
-          const nr = t.row + nextDir.y;
-          if (nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS) {
-            const tileChar = state.grid[nr][nc];
-            const gateBlocked = role === "tiger" && tileChar === "G" && !state.gateOpen;
-            if (!gateBlocked && isWalkableFor(tileChar, role)) {
-              actor.dir = nextDir;
-            }
-          }
-        }
-
-        if (!actor.dir) break;
-        const fc = t.col + actor.dir.x;
-        const fr = t.row + actor.dir.y;
-        const nextBlocked =
-          fc < 0 ||
-          fc >= COLS ||
-          fr < 0 ||
-          fr >= ROWS ||
-          (role === "tiger" && state.grid[fr][fc] === "G" && !state.gateOpen) ||
-          !isWalkableFor(state.grid[fr][fc], role);
-        if (nextBlocked) {
-          actor.lastTurnKey = null;
-          break;
-        }
-        if (crossingCenter) continue;
-      }
-
-      // If parked at center facing a blocked tile, wait until a valid turn opens
-      if (atCenter) {
-        const fc = t.col + dir.x;
-        const fr = t.row + dir.y;
-        const blocked =
-          fc < 0 ||
-          fc >= COLS ||
-          fr < 0 ||
-          fr >= ROWS ||
-          (role === "tiger" && state.grid[fr][fc] === "G" && !state.gateOpen) ||
-          !isWalkableFor(state.grid[fr][fc], role);
-        if (blocked) {
-          actor.lastTurnKey = null;
-          break;
-        }
-      }
-
-      const distLimit = ahead > 0.01 ? ahead : TILE;
-      const step = Math.min(remaining, distLimit, 8);
-      actor.x += actor.dir.x * step;
-      actor.y += actor.dir.y * step;
-      remaining -= step;
+}
+// Shortest path from the next tile center. Never cut across a hedge on retarget.
+function go(to){
+  if(!running||!open(to))return;
+  const from=path[0]??Math.round(cub.x)+9*Math.round(cub.y);
+  path=route(from,to);
+  chirp([420],.07);
+}
+function route(from,to){
+  const q=[from],parent=new Map([[from,null]]);
+  for(const v of q){
+    if(v===to)break;
+    for(const n of [v-9,v+1,v-1,v+9]){
+      if(open(n)&&Math.abs(x(v)-x(n))<=1&&!parent.has(n)){parent.set(n,v);q.push(n)}
     }
   }
-
-  function pickTigerDir(col, row, curDir) {
-    // Prefer desiredDir if open; otherwise keep curDir if open
-    const candidates = [desiredDir, curDir].filter(Boolean);
-    for (const d of candidates) {
-      const nc = col + d.x;
-      const nr = row + d.y;
-      if (nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS) {
-        const ch = state.grid[nr][nc];
-        if (ch === "G" && !state.gateOpen) continue;
-        if (isWalkableFor(ch, "tiger")) return d;
+  const tiles=[];
+  for(let v=to;v!==null;v=parent.get(v))tiles.unshift(v);
+  return tiles;
+}
+canvas.onpointerdown=e=>{
+  held=null;
+  const r=canvas.getBoundingClientRect();
+  go(Math.floor(9*(e.clientX-r.left)/r.width)+9*Math.floor(7*(e.clientY-r.top)/r.height));
+};
+window.onkeydown=e=>{
+  if(!running)return;
+  const d=directions[e.code];
+  if(!d)return;
+  e.preventDefault();
+  if(e.repeat)return;
+  held=e.code;
+  const v=path[0]??Math.round(cub.x)+9*Math.round(cub.y);
+  path=dist(cub,pos(v))>0?[v]:[];
+  steer(v,d);
+};
+window.onkeyup=e=>{if(held===e.code)held=null};
+window.onblur=()=>held=null;
+function step(dt,left){
+  chase=Math.max(0,chase-dt);shield=Math.max(0,shield-dt);
+  // Carry unused travel through turns even on low frame rates.
+  let move=dt*[3.6,3.2,3][level];
+  while(path.length && move>0){
+    const i=path[0], next=pos(i), d=dist(cub,next);
+    if(d<=move){
+      cub=next;path.shift();move-=d;
+      if(!path.length&&held)steer(i,directions[held]);
+      if(stars.delete(i)){
+        chase=[6,7,8][level];alarm=0;
+        shield=Math.max(shield,[.55,.45,.35][level]);
+        callTiger();
+        chirp(stars.size?[784,1047,1319]:[659,784,1047,1319,1568]);
       }
-    }
-    return curDir;
-  }
-
-  function findAdjacentScent(col, row, curDir, role) {
-    const curDot = state.scentMap.get(key(col, row));
-    const curAge = curDot ? curDot.age : Infinity;
-    let best = null;
-    let bestAge = curAge; // Only move toward strictly fresher pugmarks
-
-    for (const d of DIR_LIST) {
-      const nc = col + d.x;
-      const nr = row + d.y;
-      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-      if (!isWalkableFor(state.grid[nr][nc], role)) continue;
-      const dot = state.scentMap.get(key(nc, nr));
-      if (!dot) continue;
-      const isReverse = curDir && d.x === -curDir.x && d.y === -curDir.y;
-      if (dot.age < bestAge && (!isReverse || curAge === Infinity)) {
-        bestAge = dot.age;
-        best = d;
-      }
-    }
-    return best;
-  }
-
-  function pickRandomOpenDir(col, row, curDir, role) {
-    const valid = [];
-    for (const d of DIR_LIST) {
-      const nc = col + d.x;
-      const nr = row + d.y;
-      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-      if (isWalkableFor(state.grid[nr][nc], role)) valid.push(d);
-    }
-    if (valid.length === 0) return curDir;
-    const nonReverse = valid.filter((d) => !(d.x === -curDir.x && d.y === -curDir.y));
-    const pool = nonReverse.length > 0 ? nonReverse : valid;
-    return pool[Math.floor(Math.random() * pool.length)];
-  }
-
-  function updatePhaseAndClock(dt) {
-    state.timeLeft = Math.max(0, state.timeLeft - dt);
-    state.elapsed += dt;
-
-    const progress = state.elapsed / state.duration;
-    let nextPhase = 1;
-    if (progress >= 0.67) nextPhase = 3;
-    else if (progress >= 0.33) nextPhase = 2;
-
-    if (nextPhase !== state.phase) {
-      state.phase = nextPhase;
-      if (nextPhase === 2) {
-        showBanner("PHASE 2: DRIZZLE — SCENT LASTS 12s · RESIDENTS WAKING", "warn", 3.4);
-        sfx.alert();
-      } else if (nextPhase === 3) {
-        showBanner("PHASE 3: DAWN BREAKS — SCENT PERMANENT + CHOPPER SWEEP!", "danger", 3.8);
-        sfx.alert();
-        state.heli.active = true;
-        if (!state.phase3ResidentSpawned) {
-          state.phase3ResidentSpawned = true;
-          const rp = tileCenter(12, 5);
-          state.residents.push({
-            x: rp.x,
-            y: rp.y,
-            dir: DIRS.left,
-            speed: 78,
-            alertCd: 0,
-            target: null
-          });
-        }
-      }
-    }
-
-    if (state.timeLeft <= 0) {
-      endMatch(false, "SUNRISE LOCKDOWN", "Dawn broke across Chennai before you reached the Guindy Forest Reserve.");
+      if(i===8&&!stars.size)return finish('Free at last!',true);
+    }else{
+      cub.x+=(next.x-cub.x)*move/d;cub.y+=(next.y-cub.y)*move/d;break;
     }
   }
-
-  function currentScentMaxLife() {
-    if (state.phase === 1) return 5.5;
-    if (state.phase === 2) return 12.0;
-    return 9999; // Permanent in Dawn phase!
+  stride(tigerMotion,cub,chase>0,true);
+  for(const v of visitors){
+    const distance=dist(v,cub);
+    if(!v.scared && distance<1.53 && (cub.x>0 || cub.y<6)){
+      v.scared=true;
+      // Dispatch both officers to separate accessible sides of the hedge.
+      const posts=v.x===1?[45,37]:[17,25];
+      guards[0].post=posts[0];guards[1].post=posts[1];
+      chirp([610,980,790],.065,'triangle');
+    }else if(distance>1.85)v.scared=false;
   }
-
-  function updateTiger(dt) {
-    const t = state.tiger;
-    t.prowling = keys.shift;
-
-    if (t.dashCooldown > 0) t.dashCooldown = Math.max(0, t.dashCooldown - dt);
-    if (t.dashTimer > 0) t.dashTimer = Math.max(0, t.dashTimer - dt);
-    if (t.graceTimer > 0) t.graceTimer = Math.max(0, t.graceTimer - dt);
-
-    let speed = t.baseSpeed;
-    if (t.dashTimer > 0) speed *= 1.85;
-    else if (t.prowling) speed *= 0.58;
-
-    const prevX = t.x;
-    const prevY = t.y;
-    moveGridActor(t, speed, "tiger", pickTigerDir, dt);
-    if (Math.hypot(t.x - prevX, t.y - prevY) > 0.2) {
-      t.facing = t.dir;
-      t.animPhase += dt * (t.dashTimer > 0 ? 18 : 10);
-    }
-
-    const tile = worldToTile(t.x, t.y);
-    const ch = state.grid[tile.row][tile.col];
-
-    // Drop or wash scent trail when entering a tile
-    const k = key(tile.col, tile.row);
-    if (ch === "~") {
-      if (state.scentMap.size > 0) {
-        state.scentMap.clear();
-        state.stats.trailsWashed++;
-        sfx.wash();
-        addRipple(t.x, t.y, "#22d3ee", 58);
-        addFloater(t.x, t.y - 14, "TRAIL WASHED!", "#22d3ee");
-      }
-      state.lastScentTileKey = k;
-    } else if (k !== state.lastScentTileKey) {
-      state.lastScentTileKey = k;
-      if (!t.prowling || t.dashTimer > 0) {
-        state.scentMap.set(k, {
-          col: tile.col,
-          row: tile.row,
-          age: 0,
-          maxLife: currentScentMaxLife()
-        });
-      }
-    }
-
-    // Collect Sanctuary Clues
-    for (const clue of state.clues) {
-      if (!clue.collected && clue.col === tile.col && clue.row === tile.row) {
-        clue.collected = true;
-        state.stats.clues++;
-        sfx.clue();
-        addRipple(t.x, t.y, "#10b981", 72);
-        addFloater(t.x, t.y - 16, `${clue.icon} ${clue.label}!`, "#34d399");
-
-        if (state.stats.clues === state.clues.length) {
-          state.gateOpen = true;
-          showBanner("ALL 3 CLUES FOUND — GUINDY GATE (NE) UNLOCKED!", "calm", 4.0);
-        }
-      }
-    }
-
-    // Trigger Fuse Box Blackout
-    for (const fuse of state.fuses) {
-      if (fuse.cooldown <= 0 && fuse.col === tile.col && fuse.row === tile.row) {
-        fuse.cooldown = 26;
-        state.blackouts[fuse.quadrant] = 12;
-        state.stats.blackoutsUsed++;
-        sfx.blackout();
-        addRipple(t.x, t.y, "#f59e0b", 95);
-        addFloater(t.x, t.y - 16, "⚡ SECTOR BLACKOUT (12s)", "#fbbf24");
-      }
-    }
-
-    // Trigger Decoy Fake Ping
-    for (const decoy of state.decoys) {
-      if (decoy.cooldown <= 0 && decoy.col === tile.col && decoy.row === tile.row) {
-        decoy.cooldown = 20;
-        state.stats.decoysUsed++;
-        // Fire fake WhatsApp ping in opposite quadrant
-        const targetCol = tile.col < 12 ? 21 : 3;
-        const targetRow = tile.row < 8 ? 13 : 3;
-        triggerPing(targetCol, targetRow, "decoy", "DECOY SIGHTING");
-        sfx.decoy();
-        addRipple(t.x, t.y, "#c084fc", 68);
-        addFloater(t.x, t.y - 16, "🐕 FAKE PING SENT!", "#d8b4fe");
-      }
-    }
-
-    // Check Win Gate
-    if (state.gateOpen && tile.col === state.gatePos.col && tile.row === state.gatePos.row) {
-      endMatch(
-        true,
-        "ESCAPED TO GUINDY FOREST!",
-        "You slipped past Chennai's task force and vanished safely into the sanctuary."
-      );
-    }
+  let seen=false;
+  if(drone){
+    const target=chase?cub:pos(13);
+    const gap=dist(drone,target);
+    const fraction=Math.min(1,dt*(chase?1.52:1.15)/(gap||1));
+    drone.x+=(target.x-drone.x)*fraction;
+    drone.y+=(target.y-drone.y)*fraction;
+    seen=chase>0&&dist(drone,cub)<.72;
   }
-
-  function updatePolice(dt) {
-    const p = state.police;
-    if (p.alertTimer > 0) p.alertTimer = Math.max(0, p.alertTimer - dt);
-
-    const pTile = worldToTile(p.x, p.y);
-    const onScent = state.scentMap.has(key(pTile.col, pTile.row));
-    let speed = p.baseSpeed + (state.phase - 1) * 14;
-
-    if (onScent) {
-      p.mode = "TRACKING";
-      speed *= 1.28;
-    } else if (p.alertTimer > 0 && p.target) {
-      p.mode = "ALERT";
-      speed *= 1.15;
-    } else {
-      p.mode = "PATROL";
+  for(const g of guards){
+    // Replan at intersections, so even a moving target never pulls a patrol through hedges.
+    if(!g.next){
+      const here=Math.round(g.x)+9*Math.round(g.y);
+      if(here===g.end)g.end=g.end===g.a?g.b:g.a;
+      if(here===g.post)g.post=null;
+      const target=g.post??(chase?Math.round(cub.x)+9*Math.round(cub.y):g.end);
+      if(here!==target)g.next=pos(route(here,target)[1]);
     }
-
-    moveGridActor(
-      p,
-      speed,
-      "police",
-      (col, row, curDir) => {
-        const scentDir = findAdjacentScent(col, row, curDir, "police");
-        if (scentDir) return scentDir;
-        if (p.mode === "ALERT" && p.target) {
-          if (col === p.target.col && row === p.target.row) {
-            p.alertTimer = 0;
-          } else {
-            const d = bfsNextDir(col, row, p.target.col, p.target.row, "police", state.grid);
-            if (d) return d;
-          }
-        }
-        return pickRandomOpenDir(col, row, curDir, "police");
-      },
-      dt
-    );
+    if(g.next){
+      const gap=dist(g,g.next);
+      const speed=g.post?[3.1,2.2,2.2][level]:chase?[3.45,2.5,2.2][level]:.72+level*.34;
+      const stride=dt*speed*(left<=30?1.22:1);
+      g.angle=Math.atan2(g.next.y-g.y,g.next.x-g.x);
+      if(gap<=stride){Object.assign(g,g.next);g.next=null}
+      else{g.x+=stride*Math.cos(g.angle);g.y+=stride*Math.sin(g.angle)}
+    }
+    if(g.img!==3)stride(g,g,!!(chase||g.post));
+    g.range=chase?1.15+level*.12:1.7+level*.3;
+    const d=dist(cub,g);
+    const dot=(cub.x-g.x)*Math.cos(g.angle)+(cub.y-g.y)*Math.sin(g.angle);
+    if(d<.56||(d<g.range&&dot>d*Math.cos(.43)&&clear(g,cub)))seen=true;
   }
+  if(seen&&!shield){
+    if(!alarm)chirp([220,370,220],.075,'triangle');
+    alarm+=dt/[.54,.55,1.02][level];
+    if(alarm>=1){
+      if(--lives===0)return finish('Caught!');
+      shield=3;alarm=0;chirp([360,180,90],.13);
+    }
+  }else alarm=0;
+}
+function clear(g,t){
+  for(let i=1;i<=12;i++){
+    const a=Math.round(g.x+(t.x-g.x)*i/12),b=Math.round(g.y+(t.y-g.y)*i/12);
+    if(a<0||a>8||!open(a+9*b))return false;
+  }
+  return true;
+}
+function tick(now){
+  if(!running)return;
+  const left=seconds-(now-start)/1000;
+  if(left<=0)return finish('Time’s up!');
+  step(Math.min(.06,(now-previous)/1000),left);previous=now;
+  if(!running)return;
+  $('#score').textContent='★ '+(goal-stars.size)+'/'+goal;
+  $('#life').textContent=['EASY','MEDIUM','HARD'][level];
+  $('#time').textContent=Math.floor(Math.ceil(left)/60)+':'+String(Math.ceil(left)%60).padStart(2,'0');
+  const msg=alarm?'Run!':!stars.size?'Tap the green exit!':chase?'They’re chasing you!':shield?'Safe for now!':left<=30?'Patrols speeding up!':'Tap stars · Avoid red lights';
+  if($('#hint').textContent!==msg)$('#hint').textContent=msg;
+  draw(now/1000);
+  frame=requestAnimationFrame(tick);
+}
+function rect(a,b,w,h,r,color){
+  ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(a,b,w,h,r);ctx.fill();
+}
+function circle(a,b,r,color){
+  ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+}
+function label(str,a,b,size,color='white'){
+  ctx.font='900 '+size+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(str,a,b);
+}
+function star(a,b){
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const angle=i*Math.PI/5-Math.PI/2,r=i%2?17:34;
+    ctx.lineTo(a+r*Math.cos(angle),b+r*Math.sin(angle));
+  }
+  ctx.closePath();ctx.lineJoin='round';ctx.strokeStyle='#9a4806';ctx.lineWidth=8;ctx.stroke();
+  ctx.strokeStyle='#fff5a0';ctx.lineWidth=4;ctx.stroke();ctx.fillStyle='#ffcb05';ctx.fill();
+}
+function draw(t){
+  const c=ctx;
+  c.drawImage(landscape,0,0,900,700);
+  rect(805,15,88,70,6,stars.size?'#182421ee':'#00724e');
+  label('EXIT',849,37,23);
+  if(stars.size){
+    c.strokeStyle='#ffab65';c.lineWidth=3;c.beginPath();c.arc(849,62,7,Math.PI,0);c.stroke();
+    rect(839,62,20,13,2,'#ffab65');
+  }else label('↗',849,65,31);
+  for(const g of guards){
 
-  function updateVet(dt) {
-    const v = state.vet;
-    const tTile = worldToTile(state.tiger.x, state.tiger.y);
-    const vTile = worldToTile(v.x, v.y);
-
-    // Pinky-style ambush: aim 4 tiles ahead of tiger unless very close
-    const distTiles = Math.hypot(tTile.col - vTile.col, tTile.row - vTile.row);
-    let goalCol = tTile.col;
-    let goalRow = tTile.row;
-    if (distTiles > 4.5) {
-      goalCol = Math.max(1, Math.min(COLS - 2, tTile.col + state.tiger.facing.x * 4));
-      goalRow = Math.max(1, Math.min(ROWS - 2, tTile.row + state.tiger.facing.y * 4));
-      // Fallback to tiger tile if projected tile is a wall
-      if (!isWalkableFor(state.grid[goalRow][goalCol], "vet")) {
-        goalCol = tTile.col;
-        goalRow = tTile.row;
+    c.beginPath();c.moveTo(50+g.x*100,50+g.y*100);
+    for(let j=-16;j<=16;j++){
+      const ang=g.angle+j*.43/16;
+      let r=0;
+      while(r<g.range){
+        const u=g.x+r*Math.cos(ang),v=g.y+r*Math.sin(ang);
+        if(u<-.5||u>8.5||v<-.5||v>6.5||!open(Math.round(u)+9*Math.round(v)))break;
+        r+=.05;
+      }
+      c.lineTo(50+100*(g.x+r*Math.cos(ang)),50+100*(g.y+r*Math.sin(ang)));
+    }
+    c.closePath();c.fillStyle='#fa373374';c.fill();c.strokeStyle='#ee4933';c.lineWidth=3;c.stroke();
+  }
+  for(const i of path)circle(50+x(i)*100,50+y(i)*100,9,'#008d96');
+  for(const i of stars){
+    if(guards.some(g=>dist(g,pos(i))<.68))continue;
+    const a=50+x(i)*100,b=50+y(i)*100;
+    if(!level&&i===stars.values().next().value){
+      circle(a,b,44+4*Math.sin(t*5),'#fff9');
+    }
+    star(a,b+4*Math.sin(t*4+i));
+  }
+  for(const g of guards){
+    const a=50+g.x*100,b=50+g.y*100;
+    c.save();c.translate(a,b);
+    c.shadowColor='#1c100ae6';c.shadowBlur=7;c.shadowOffsetY=5;
+    if(g.img===3){
+      c.rotate(g.angle-Math.PI/2);
+      if(jeep.naturalWidth)c.drawImage(jeep,-48,-48,96,96);
+    }else{
+      gait(g,g.img===2?2:1);
+      if(g.img===4){
+        c.strokeStyle='#273528';c.lineWidth=3;c.beginPath();
+        const side=g.flip?-1:1;
+        c.moveTo(9*side,0);c.lineTo(31*side,-30);c.stroke();
+        c.beginPath();c.ellipse(35*side,-35,10,14,.5*side,0,Math.PI*2);
+        c.fillStyle='#ffffff77';c.fill();c.stroke();
       }
     }
-
-    const speed = v.baseSpeed + (state.phase - 1) * 12;
-    moveGridActor(
-      v,
-      speed,
-      "vet",
-      (col, row, curDir) => {
-        const d = bfsNextDir(col, row, goalCol, goalRow, "vet", state.grid);
-        return d || pickRandomOpenDir(col, row, curDir, "vet");
-      },
-      dt
-    );
-  }
-
-  function updateResidents(dt) {
-    const tPos = state.tiger;
-    const tTile = worldToTile(tPos.x, tPos.y);
-    const tigerBlackedOut = state.blackouts[getQuadrant(tTile.col, tTile.row)] > 0;
-
-    for (const res of state.residents) {
-      if (res.alertCd > 0) res.alertCd = Math.max(0, res.alertCd - dt);
-
-      moveGridActor(
-        res,
-        res.speed,
-        "resident",
-        (col, row, curDir) => pickRandomOpenDir(col, row, curDir, "resident"),
-        dt
-      );
-
-      // Residents trigger a non-violent WhatsApp Sighting Ring if Tiger comes too close in lit areas
-      const d = Math.hypot(res.x - tPos.x, res.y - tPos.y);
-      const sightRadius = tPos.prowling ? TILE * 1.35 : TILE * 2.35;
-      if (d < sightRadius && !tigerBlackedOut && res.alertCd <= 0 && tPos.graceTimer <= 0) {
-        res.alertCd = 8.5;
-        state.stats.alertsTriggered++;
-        triggerPing(tTile.col, tTile.row, "alert", "WHATSAPP ALERT!");
-        sfx.alert();
-        addRipple(res.x, res.y, "#f43f5e", 82);
-        addFloater(res.x, res.y - 16, "📱 SPOTTED!", "#fb7185");
-        showBanner("RESIDENT WHATSAPP ALERT — POLICE & DRONE CONVERGING!", "danger", 2.4);
-      }
+    c.restore();
+    if(g.post||chase){
+      circle(a+25,b-23,15,g.post?'#1766c7':'#c71b22');
+      label(g.post?'⚑':'!',a+25,b-22,25);
     }
   }
-
-  function updateDroneAndHeli(dt) {
-    const dr = state.drone;
-    if (dr.alertTimer > 0) dr.alertTimer = Math.max(0, dr.alertTimer - dt);
-
-    // Drone flies over walls smoothly
-    if (dr.alertTimer > 0 && dr.target) {
-      const dx = dr.target.x - dr.x;
-      const dy = dr.target.y - dr.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 8) {
-        const sp = 148;
-        dr.x += (dx / dist) * sp * dt;
-        dr.y += (dy / dist) * sp * dt;
-      } else {
-        dr.alertTimer = 0;
-      }
-    } else {
-      dr.patrolAngle += dt * (0.55 + (state.phase - 1) * 0.14);
-      const tx = canvas.width * 0.5 + Math.cos(dr.patrolAngle) * 330;
-      const ty = canvas.height * 0.5 + Math.sin(dr.patrolAngle * 1.45) * 210;
-      const dx = tx - dr.x;
-      const dy = ty - dr.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const sp = 122 + (state.phase - 1) * 14;
-      dr.x += (dx / dist) * Math.min(dist, sp * dt);
-      dr.y += (dy / dist) * Math.min(dist, sp * dt);
-    }
-
-    // Helicopter sweeps during Phase 3
-    if (state.heli.active) {
-      state.heli.t += dt * 0.8;
-      state.heli.x = canvas.width * 0.5 + Math.sin(state.heli.t) * 380;
-      state.heli.y = canvas.height * 0.5 + Math.cos(state.heli.t * 0.7) * 230;
-    }
-
-    // Check Drone / Heli line-of-sight on Lit Roads
-    const tTile = worldToTile(state.tiger.x, state.tiger.y);
-    const tileChar = state.grid[tTile.row][tTile.col];
-    const inAlley = tileChar === ",";
-    const inBlackout = state.blackouts[getQuadrant(tTile.col, tTile.row)] > 0;
-    const exposed = !inAlley && !inBlackout;
-
-    const droneDist = Math.hypot(dr.x - state.tiger.x, dr.y - state.tiger.y);
-    const droneRadius = TILE * 2.35;
-
-    if (exposed && droneDist < droneRadius && state.tiger.graceTimer <= 0) {
-      dr.spotting = true;
-      dr.lock = Math.min(1, dr.lock + dt / 2.2);
-      // Drone follows while locked
-      dr.target = { x: state.tiger.x, y: state.tiger.y };
-      dr.alertTimer = 1.5;
-      if (dr.lock >= 1) {
-        handleContainment("DRONE THERMAL LOCK");
-      }
-    } else {
-      dr.spotting = false;
-      dr.lock = Math.max(0, dr.lock - dt * 0.75);
-    }
-
-    // Helicopter spotlight tags tiger for Police/Drone if exposed
-    if (state.heli.active && exposed) {
-      const heliDist = Math.hypot(state.heli.x - state.tiger.x, state.heli.y - state.tiger.y);
-      if (heliDist < TILE * 2.6 && state.pings.length < 3) {
-        const lastPing = state.pings[state.pings.length - 1];
-        if (!lastPing || lastPing.life < 4.5) {
-          triggerPing(tTile.col, tTile.row, "alert", "CHOPPER SPOTLIGHT!");
-        }
-      }
+  for(const i of stars){
+    if(guards.some(g=>dist(g,pos(i))<.68)){
+      c.save();c.translate(74+x(i)*100,24+y(i)*100);c.scale(.65,.65);
+      star(0,0);c.restore();
     }
   }
-
-  function handleContainment(sourceLabel) {
-    const t = state.tiger;
-    if (t.graceTimer > 0) return;
-
-    if (t.evades > 0) {
-      t.evades--;
-      t.graceTimer = 2.6;
-      t.dashTimer = 0.65;
-      state.drone.lock = 0;
-      sfx.evade();
-      addRipple(t.x, t.y, "#fbbf24", 90);
-      addFloater(t.x, t.y - 18, "🛡️ SLIPPED THE NET!", "#fbbf24");
-      showBanner(`CLOSE CALL (${sourceLabel}) — 1× ADRENALINE ESCAPE!`, "warn", 2.8);
-      return;
+  // Visitors watch from behind hedges, outside the walking lanes.
+  for(const v of visitors){
+    c.save();
+    c.translate(50+100*v.x,50+100*v.y);
+    if(v.scared){
+      c.translate(2*Math.sin(t*26),-4);
+      c.scale(1.11,1.11);
     }
-
-    endMatch(
-      false,
-      "SAFELY CONTAINED!",
-      `The response team enclosed the tiger peacefully (${sourceLabel}).`
-    );
+    c.save();
+    c.beginPath();c.arc(0,0,39,0,Math.PI*2);c.clip();
+    c.fillStyle='#1b2a20aa';c.fillRect(-40,-40,80,80);
+    sprite(v.scared?7:6,86,86);
+    c.restore();
+    if(v.scared){
+      circle(31,-29,15,'#df3321');
+      label('!',31,-27,25);
+    }
+    c.restore();
   }
-
-  function checkGroundCaptures() {
-    if (state.tiger.graceTimer > 0) return;
-    const hitRadius = TILE * 0.56;
-    if (Math.hypot(state.police.x - state.tiger.x, state.police.y - state.tiger.y) < hitRadius) {
-      handleContainment("POLICE CORDON");
-      return;
-    }
-    if (Math.hypot(state.vet.x - state.tiger.x, state.vet.y - state.tiger.y) < hitRadius) {
-      handleContainment("VET TRANQ NET");
-    }
+  if(drone){
+    const u=50+100*drone.x,v=50+100*drone.y;
+    const lift=Math.min(v-40,22+5*Math.sin(t*6));
+    circle(u,v,36,'#25224242');
+    if(chase)circle(u,v,72,'#ff333335');
+    c.save();c.translate(u,v-lift);
+    c.shadowColor="white";c.shadowBlur=6;
+    sprite(8,94,94);c.restore();
   }
-
-  function updateTimersAndEffects(dt) {
-    // Scent decay
-    for (const [k, dot] of state.scentMap.entries()) {
-      dot.age += dt;
-      if (dot.age >= dot.maxLife) state.scentMap.delete(k);
-    }
-
-    // Blackout sectors & fuse/decoy cooldowns
-    for (let i = 0; i < 4; i++) {
-      if (state.blackouts[i] > 0) state.blackouts[i] = Math.max(0, state.blackouts[i] - dt);
-    }
-    for (const f of state.fuses) {
-      if (f.cooldown > 0) f.cooldown = Math.max(0, f.cooldown - dt);
-    }
-    for (const d of state.decoys) {
-      if (d.cooldown > 0) d.cooldown = Math.max(0, d.cooldown - dt);
-    }
-
-    // Pings, ripples, floaters, rain
-    state.pings = state.pings.filter((p) => {
-      p.life -= dt;
-      return p.life > 0;
-    });
-    state.ripples = state.ripples.filter((r) => {
-      r.life -= dt;
-      r.r = r.maxR * (1 - r.life / r.maxLife);
-      return r.life > 0;
-    });
-    state.floaters = state.floaters.filter((f) => {
-      f.life -= dt;
-      f.y -= 24 * dt;
-      return f.life > 0;
-    });
-
-    if (state.phase < 3) {
-      const rainSpeedScale = state.phase === 1 ? 1 : 0.65;
-      for (const r of state.rainDrops) {
-        r.y += r.speed * rainSpeedScale * dt;
-        r.x -= 95 * dt;
-        if (r.y > canvas.height) {
-          r.y = -20;
-          r.x = Math.random() * (canvas.width + 120);
-        }
-      }
-    }
-
-    if (state.alertBannerTimer > 0) {
-      state.alertBannerTimer -= dt;
-      if (state.alertBannerTimer <= 0) alertBanner.classList.add("hidden");
-    }
+  const a=cub.x*100+50,b=cub.y*100+50;
+  c.save();c.translate(a,b);
+  c.strokeStyle=alarm?'#ff3728':shield?'#73ebff':'#fff6d4';c.lineWidth=3;
+  c.beginPath();c.arc(0,0,44,0,Math.PI*2);c.stroke();
+  c.shadowColor='#291407';c.shadowBlur=6;c.shadowOffsetY=4;
+  gait(tigerMotion,0);
+  c.restore();
+  if(alarm){
+    rect(a-40,b+30,80,14,7,'white');rect(a-38,b+32,76*alarm,10,5,'#d62822');
   }
-
-  function updateHud() {
-    if (!state) return;
-    const secs = Math.ceil(state.timeLeft);
-    const m = String(Math.floor(secs / 60)).padStart(2, "0");
-    const s = String(secs % 60).padStart(2, "0");
-    timerBox.textContent = `${m}:${s}`;
-    timerBox.classList.toggle("urgent", secs <= 30);
-
-    if (state.phase === 1) {
-      phaseLabel.textContent = "PHASE 1 · MIDNIGHT MONSOON";
-      phaseDot.style.background = "#06b6d4";
-      phaseDot.style.boxShadow = "0 0 8px #06b6d4";
-    } else if (state.phase === 2) {
-      phaseLabel.textContent = "PHASE 2 · DRIZZLE & ALERTS";
-      phaseDot.style.background = "#f59e0b";
-      phaseDot.style.boxShadow = "0 0 8px #f59e0b";
-    } else {
-      phaseLabel.textContent = "PHASE 3 · DAWN & CHOPPER";
-      phaseDot.style.background = "#f43f5e";
-      phaseDot.style.boxShadow = "0 0 8px #f43f5e";
-    }
-
-    cluesValue.textContent = `${state.stats.clues} / 3`;
-    cluesValue.style.color = state.gateOpen ? "#34d399" : "#f8fafc";
-    evadesValue.textContent = state.tiger.evades > 0 ? "🛡️ READY" : "USED";
-    evadesValue.style.color = state.tiger.evades > 0 ? "#fbbf24" : "#94a3b8";
-    scentValue.textContent = `${state.scentMap.size}`;
-
-    const dashReadyPct = Math.round(((6 - state.tiger.dashCooldown) / 6) * 100);
-    dashFill.style.width = `${Math.max(0, Math.min(100, dashReadyPct))}%`;
-  }
-
-  function endMatch(won, title, desc) {
-    state.status = won ? "won" : "lost";
-    if (won) sfx.win();
-    else sfx.lose();
-
-    endEyebrow.textContent = won ? "VICTORY · GUINDY SANCTUARY REACHED" : "CONTAINED · OPERATION COMPLETE";
-    endEyebrow.style.color = won ? "#34d399" : "#fb7185";
-    endTitle.textContent = title;
-    endTitle.style.color = won ? "#ecfdf5" : "#ffe4e6";
-    endDesc.textContent = desc;
-
-    const elapsedStr = `${Math.round(state.elapsed)}s`;
-    summaryGrid.innerHTML = `
-      <div class="summary-box"><div class="val">${elapsedStr}</div><div class="lbl">SURVIVED</div></div>
-      <div class="summary-box"><div class="val">${state.stats.clues}/3</div><div class="lbl">CLUES FOUND</div></div>
-      <div class="summary-box"><div class="val">${state.stats.trailsWashed}</div><div class="lbl">TRAILS WASHED</div></div>
-      <div class="summary-box"><div class="val">${state.stats.blackoutsUsed + state.stats.decoysUsed}</div><div class="lbl">TRICKS USED</div></div>
-    `;
-
-    endOverlay.classList.remove("hidden");
-  }
-
-  function drawRoundRect(x, y, w, h, r) {
-    if (ctx.roundRect) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      return;
-    }
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
-  // --- Rendering ---
-  function render() {
-    if (!state) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Base phase tint
-    ctx.fillStyle = state.phase === 3 ? "#0c1222" : "#060b14";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Draw Tiles
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const ch = state.grid[r][c];
-        const x = c * TILE;
-        const y = r * TILE;
-        const quad = getQuadrant(c, r);
-        const blackedOut = state.blackouts[quad] > 0;
-
-        if (ch === "#") {
-          // Solid Chennai city block / building
-          ctx.fillStyle = "#19263d";
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = "#111b2e";
-          ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
-          ctx.strokeStyle = "#334155";
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
-        } else if (ch === ",") {
-          // Narrow dark alley (safe from Police Jeep & Drone)
-          ctx.fillStyle = blackedOut ? "#04120c" : "#071c13";
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.strokeStyle = "rgba(16, 185, 129, 0.25)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
-        } else if (ch === "~") {
-          // Monsoon puddle
-          ctx.fillStyle = blackedOut ? "#061621" : "#092a38";
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = "rgba(34, 211, 238, 0.38)";
-          ctx.beginPath();
-          ctx.ellipse(x + TILE / 2, y + TILE / 2, 13, 9, 0.2, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(103, 232, 249, 0.72)";
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        } else if (ch === "G") {
-          ctx.fillStyle = state.gateOpen ? "#064e3b" : "#3f1d28";
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.strokeStyle = state.gateOpen ? "#34d399" : "#fb7185";
-          ctx.lineWidth = 2.5;
-          ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
-          if (state.gateOpen) {
-            const gPulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
-            ctx.strokeStyle = `rgba(52, 211, 153, ${0.45 + gPulse * 0.55})`;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.arc(x + TILE / 2, y + TILE / 2, 16 + gPulse * 6, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          ctx.font = "18px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(state.gateOpen ? "🌲" : "🚧", x + TILE / 2, y + TILE / 2);
-        } else {
-          // Open lit city road (darker asphalt channel so walls stand out!)
-          ctx.fillStyle = blackedOut ? "#05070c" : state.phase === 3 ? "#0e1525" : "#0a0f1a";
-          ctx.fillRect(x, y, TILE, TILE);
-          if (!blackedOut) {
-            ctx.fillStyle = "rgba(251, 191, 36, 0.06)";
-            ctx.beginPath();
-            ctx.arc(x + TILE / 2, y + TILE / 2, 12, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-    }
-
-    // Quadrant Blackout Visual Wash
-    const quadRects = [
-      [0, 0, 12 * TILE, 8 * TILE],
-      [12 * TILE, 0, 13 * TILE, 8 * TILE],
-      [0, 8 * TILE, 12 * TILE, 9 * TILE],
-      [12 * TILE, 8 * TILE, 13 * TILE, 9 * TILE]
-    ];
-    for (let i = 0; i < 4; i++) {
-      if (state.blackouts[i] > 0) {
-        const [qx, qy, qw, qh] = quadRects[i];
-        ctx.fillStyle = "rgba(2, 6, 15, 0.5)";
-        ctx.fillRect(qx, qy, qw, qh);
-        ctx.strokeStyle = "rgba(245, 158, 11, 0.45)";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(qx + 2, qy + 2, qw - 4, qh - 4);
-      }
-    }
-
-    // Render Reverse Dots (Scent / Pugmark Trail!)
-    for (const dot of state.scentMap.values()) {
-      const p = tileCenter(dot.col, dot.row);
-      const lifeRatio = dot.maxLife > 100 ? 1 : Math.max(0.15, 1 - dot.age / dot.maxLife);
-      ctx.save();
-      ctx.globalAlpha = lifeRatio * 0.92;
-      ctx.fillStyle = "#f59e0b";
-      ctx.shadowColor = "#f59e0b";
-      ctx.shadowBlur = 8;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 4.8, 0, Math.PI * 2);
-      ctx.fill();
-      // Tiny toe prints
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.arc(p.x - 4, p.y - 5, 1.8, 0, Math.PI * 2);
-      ctx.arc(p.x + 4, p.y - 5, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Sanctuary Clues
-    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
-    for (const clue of state.clues) {
-      if (clue.collected) continue;
-      const p = tileCenter(clue.col, clue.row);
-      ctx.save();
-      ctx.strokeStyle = `rgba(52, 211, 153, ${0.4 + pulse * 0.5})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 13 + pulse * 3, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.font = "18px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(clue.icon, p.x, p.y + 1);
-      ctx.restore();
-    }
-
-    // Fuse Boxes
-    for (const fuse of state.fuses) {
-      const p = tileCenter(fuse.col, fuse.row);
-      ctx.save();
-      ctx.globalAlpha = fuse.cooldown > 0 ? 0.25 : 1;
-      ctx.fillStyle = "#451a03";
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 1.5;
-      drawRoundRect(p.x - 11, p.y - 11, 22, 22, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = "14px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("⚡", p.x, p.y + 1);
-      ctx.restore();
-    }
-
-    // Decoys
-    for (const decoy of state.decoys) {
-      const p = tileCenter(decoy.col, decoy.row);
-      ctx.save();
-      ctx.globalAlpha = decoy.cooldown > 0 ? 0.25 : 1;
-      ctx.fillStyle = "#2e1065";
-      ctx.strokeStyle = "#c084fc";
-      ctx.lineWidth = 1.5;
-      drawRoundRect(p.x - 11, p.y - 11, 22, 22, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = "14px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🐕", p.x, p.y + 1);
-      ctx.restore();
-    }
-
-    // Ripples
-    for (const rip of state.ripples) {
-      ctx.save();
-      ctx.globalAlpha = rip.life / rip.maxLife;
-      ctx.strokeStyle = rip.color;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(rip.x, rip.y, rip.r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Sighting Pings
-    for (const ping of state.pings) {
-      const wave = (performance.now() * 0.04) % 28;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, ping.life / 2);
-      ctx.strokeStyle = ping.kind === "decoy" ? "#c084fc" : "#f43f5e";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(ping.x, ping.y, 10 + wave, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.font = "bold 10px sans-serif";
-      ctx.fillStyle = ping.kind === "decoy" ? "#e9d5ff" : "#fecdd3";
-      ctx.textAlign = "center";
-      ctx.fillText(ping.label, ping.x, ping.y - 18);
-      ctx.restore();
-    }
-
-    // Residents
-    for (const res of state.residents) {
-      ctx.save();
-      ctx.fillStyle = "#fde047";
-      ctx.beginPath();
-      ctx.arc(res.x, res.y, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = "12px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("📱", res.x, res.y);
-      ctx.restore();
-    }
-
-    // Vet Team
-    {
-      const v = state.vet;
-      ctx.save();
-      ctx.fillStyle = "#065f46";
-      ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(v.x, v.y, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = "15px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🥅", v.x, v.y + 1);
-      ctx.restore();
-    }
-
-    // Police Jeep
-    {
-      const p = state.police;
-      const flashRed = Math.floor(performance.now() / 160) % 2 === 0;
-      ctx.save();
-      ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = p.mode === "PATROL" ? "#60a5fa" : flashRed ? "#f43f5e" : "#3b82f6";
-      ctx.lineWidth = p.mode === "PATROL" ? 2 : 3;
-      drawRoundRect(p.x - 14, p.y - 12, 28, 24, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = "16px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🚓", p.x, p.y + 1);
-      ctx.restore();
-    }
-
-    // Tiger (Player)
-    {
-      const t = state.tiger;
-      ctx.save();
-      if (t.graceTimer > 0 && Math.floor(t.graceTimer * 12) % 2 === 0) {
-        ctx.globalAlpha = 0.45;
-      } else if (t.prowling) {
-        ctx.globalAlpha = 0.68;
-      }
-
-      // Aura
-      ctx.fillStyle = t.prowling
-        ? "rgba(16, 185, 129, 0.2)"
-        : t.dashTimer > 0
-        ? "rgba(251, 146, 60, 0.35)"
-        : "rgba(245, 158, 11, 0.22)";
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, t.prowling ? 15 : 19, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = t.prowling ? "20px sans-serif" : "24px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🐯", t.x, t.y + 1);
-
-      if (t.prowling) {
-        ctx.font = "bold 9px sans-serif";
-        ctx.fillStyle = "#6ee7b7";
-        ctx.fillText("PROWL", t.x, t.y - 19);
-      }
-      ctx.restore();
-    }
-
-    // Drone Vision Cone & Body
-    {
-      const dr = state.drone;
-      ctx.save();
-      const grad = ctx.createRadialGradient(dr.x, dr.y, 10, dr.x, dr.y, TILE * 2.35);
-      grad.addColorStop(0, dr.spotting ? "rgba(244, 63, 94, 0.34)" : "rgba(6, 182, 212, 0.22)");
-      grad.addColorStop(1, "rgba(6, 182, 212, 0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(dr.x, dr.y, TILE * 2.35, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = dr.spotting ? "#fb7185" : "rgba(34, 211, 238, 0.55)";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Drone lock progress ring around Tiger
-      if (dr.lock > 0.02) {
-        ctx.strokeStyle = "#f43f5e";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(state.tiger.x, state.tiger.y, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * dr.lock);
-        ctx.stroke();
-      }
-
-      ctx.font = "18px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🚁", dr.x, dr.y);
-      ctx.restore();
-    }
-
-    // Phase 3 Chopper Spotlight
-    if (state.heli.active) {
-      const h = state.heli;
-      ctx.save();
-      const grad = ctx.createRadialGradient(h.x, h.y, 12, h.x, h.y, TILE * 2.7);
-      grad.addColorStop(0, "rgba(254, 240, 138, 0.35)");
-      grad.addColorStop(1, "rgba(254, 240, 138, 0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, TILE * 2.7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Monsoon Rain Overlay (Phase 1 & 2)
-    if (state.phase < 3) {
-      ctx.save();
-      ctx.strokeStyle = state.phase === 1 ? "rgba(125, 211, 252, 0.25)" : "rgba(125, 211, 252, 0.12)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      for (const r of state.rainDrops) {
-        ctx.moveTo(r.x, r.y);
-        ctx.lineTo(r.x - 4, r.y + r.len);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Floating Text Popups
-    for (const fl of state.floaters) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, fl.life);
-      ctx.font = "bold 12px sans-serif";
-      ctx.fillStyle = fl.color;
-      ctx.textAlign = "center";
-      ctx.shadowColor = "#000";
-      ctx.shadowBlur = 4;
-      ctx.fillText(fl.text, fl.x, fl.y);
-      ctx.restore();
-    }
-  }
-
-  // --- Game Loop ---
-  function loop(now) {
-    const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
-    lastFrameTime = now;
-
-    if (state && state.status === "playing" && !state.paused) {
-      if (state.awaitingFirstMove) {
-        for (const r of state.rainDrops) {
-          r.y += r.speed * dt;
-          r.x -= 95 * dt;
-          if (r.y > canvas.height) {
-            r.y = -20;
-            r.x = Math.random() * (canvas.width + 120);
-          }
-        }
-      } else {
-        updatePhaseAndClock(dt);
-        if (state.status === "playing") {
-          updateTiger(dt);
-          updatePolice(dt);
-          updateVet(dt);
-          updateResidents(dt);
-          updateDroneAndHeli(dt);
-          checkGroundCaptures();
-          updateTimersAndEffects(dt);
-          updateHud();
-        }
-      }
-    }
-    render();
-    rafId = requestAnimationFrame(loop);
-  }
-
-  // --- Input & UI Events ---
-  function startGame(durationSec) {
-    sfx.unlock();
-    if (document.activeElement && document.activeElement.blur) {
-      document.activeElement.blur();
-    }
-    startOverlay.classList.add("hidden");
-    endOverlay.classList.add("hidden");
-    helpOverlay.classList.add("hidden");
-    createMatch(durationSec);
-    showBanner("PRESS WASD OR ARROW KEYS TO BEGIN", "calm", 10);
-  }
-
-  function clearKeys() {
-    keys.up = false;
-    keys.down = false;
-    keys.left = false;
-    keys.right = false;
-    keys.shift = false;
-  }
-
-  window.addEventListener("blur", clearKeys);
-
-  window.addEventListener("keydown", (e) => {
-    const code = e.code;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
-      e.preventDefault();
-    }
-    sfx.unlock();
-
-    if (code === "Escape") {
-      if (!helpOverlay.classList.contains("hidden")) {
-        helpOverlay.classList.add("hidden");
-        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-        if (state && state.status === "playing") state.paused = false;
-      } else if (state && state.status === "playing") {
-        state.paused = true;
-        helpOverlay.classList.remove("hidden");
-      }
-      return;
-    }
-
-    const activateMove = (d) => {
-      desiredDir = d;
-      if (state && state.status === "playing" && !state.paused && state.awaitingFirstMove) {
-        state.awaitingFirstMove = false;
-        state.tiger.dir = d;
-        showBanner("PHASE 1: MIDNIGHT MONSOON — RAIN WASHES SCENT IN 5s", "calm", 3.2);
-      }
-    };
-
-    if (code === "KeyW" || code === "ArrowUp") {
-      keys.up = true;
-      activateMove(DIRS.up);
-    } else if (code === "KeyS" || code === "ArrowDown") {
-      keys.down = true;
-      activateMove(DIRS.down);
-    } else if (code === "KeyA" || code === "ArrowLeft") {
-      keys.left = true;
-      activateMove(DIRS.left);
-    } else if (code === "KeyD" || code === "ArrowRight") {
-      keys.right = true;
-      activateMove(DIRS.right);
-    } else if (code === "ShiftLeft" || code === "ShiftRight") {
-      keys.shift = true;
-    } else if (code === "KeyM") {
-      sfx.muted = !sfx.muted;
-      muteBtn.textContent = sfx.muted ? "🔇" : "🔊";
-    } else if (code === "Space") {
-      if (!helpOverlay.classList.contains("hidden")) {
-        helpOverlay.classList.add("hidden");
-        if (state && state.status === "playing") state.paused = false;
-      } else if (!startOverlay.classList.contains("hidden")) {
-        startGame(120);
-      } else if (!endOverlay.classList.contains("hidden")) {
-        startGame(lastDuration);
-      } else if (
-        state &&
-        state.status === "playing" &&
-        !state.paused &&
-        !state.awaitingFirstMove &&
-        state.tiger.dashCooldown <= 0
-      ) {
-        state.tiger.dashTimer = 0.42;
-        state.tiger.dashCooldown = 6;
-        sfx.dash();
-        addRipple(state.tiger.x, state.tiger.y, "#fb923c", 48);
-      }
-    } else if (code === "KeyR" && !endOverlay.classList.contains("hidden")) {
-      startGame(lastDuration);
-    }
-  });
-
-  window.addEventListener("keyup", (e) => {
-    if (e.code === "KeyW" || e.code === "ArrowUp") keys.up = false;
-    else if (e.code === "KeyS" || e.code === "ArrowDown") keys.down = false;
-    else if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = false;
-    else if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = false;
-    else if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.shift = false;
-  });
-
-  startStandardBtn.addEventListener("click", () => startGame(120));
-  startDemoBtn.addEventListener("click", () => startGame(90));
-  restartBtn.addEventListener("click", () => startGame(lastDuration));
-  menuBtn.addEventListener("click", () => {
-    endOverlay.classList.add("hidden");
-    alertBanner.classList.add("hidden");
-    startOverlay.classList.remove("hidden");
-  });
-  muteBtn.addEventListener("click", () => {
-    sfx.unlock();
-    sfx.muted = !sfx.muted;
-    muteBtn.textContent = sfx.muted ? "🔇" : "🔊";
-    muteBtn.blur();
-  });
-  helpBtn.addEventListener("click", () => {
-    if (state && state.status === "playing") state.paused = true;
-    helpOverlay.classList.remove("hidden");
-    helpBtn.blur();
-  });
-  closeHelpBtn.addEventListener("click", () => {
-    helpOverlay.classList.add("hidden");
-    closeHelpBtn.blur();
-    if (state && state.status === "playing") state.paused = false;
-  });
-
-  // Boot initial preview backdrop behind Start Overlay
-  createMatch(120);
-  state.status = "idle";
-  lastFrameTime = performance.now();
-  rafId = requestAnimationFrame(loop);
-})();
+}
