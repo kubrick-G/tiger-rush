@@ -455,7 +455,6 @@ function finish(title, won = false) {
   $("h2").textContent = title;
   $("#result p").textContent = "★ " + (goal - stars.size) + " / " + goal + "  ·  " + ["Easy", "Medium", "Hard"][level];
   playEndClip(won ? escapeMeow : caughtRoar);
-  chirp(won ? [523, 659, 784, 1047, 784, 1047] : [392, 330, 220, 165], 0.14, "triangle");
   if (won) {
     for (let i = 0; i < 45; i++) {
       const piece = document.createElement("div");
