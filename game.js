@@ -291,7 +291,7 @@
         x: rp.x,
         y: rp.y,
         dir: idx % 2 === 0 ? DIRS.left : DIRS.right,
-        speed: 68,
+        speed: 56,
         alertCd: 0,
         target: null
       };
@@ -327,7 +327,7 @@
         y: tPos.y,
         dir: null,
         facing: DIRS.right,
-        baseSpeed: 174,
+        baseSpeed: 136,
         prowling: false,
         dashTimer: 0,
         dashCooldown: 0,
@@ -339,7 +339,7 @@
         x: pPos.x,
         y: pPos.y,
         dir: DIRS.left,
-        baseSpeed: 132,
+        baseSpeed: 106,
         mode: "PATROL", // PATROL | TRACKING | ALERT
         target: null,
         alertTimer: 0
@@ -348,7 +348,7 @@
         x: vPos.x,
         y: vPos.y,
         dir: DIRS.up,
-        baseSpeed: 118,
+        baseSpeed: 96,
         mode: "AMBUSH",
         target: null
       },
@@ -601,7 +601,7 @@
             x: rp.x,
             y: rp.y,
             dir: DIRS.left,
-            speed: 78,
+            speed: 64,
             alertCd: 0,
             target: null
           });
@@ -629,8 +629,8 @@
     if (t.graceTimer > 0) t.graceTimer = Math.max(0, t.graceTimer - dt);
 
     let speed = t.baseSpeed;
-    if (t.dashTimer > 0) speed *= 1.85;
-    else if (t.prowling) speed *= 0.58;
+    if (t.dashTimer > 0) speed *= 1.75;
+    else if (t.prowling) speed *= 0.62;
 
     const prevX = t.x;
     const prevY = t.y;
@@ -725,14 +725,14 @@
 
     const pTile = worldToTile(p.x, p.y);
     const onScent = state.scentMap.has(key(pTile.col, pTile.row));
-    let speed = p.baseSpeed + (state.phase - 1) * 14;
+    let speed = p.baseSpeed + (state.phase - 1) * 11;
 
     if (onScent) {
       p.mode = "TRACKING";
-      speed *= 1.28;
+      speed *= 1.25;
     } else if (p.alertTimer > 0 && p.target) {
       p.mode = "ALERT";
-      speed *= 1.15;
+      speed *= 1.12;
     } else {
       p.mode = "PATROL";
     }
@@ -777,7 +777,7 @@
       }
     }
 
-    const speed = v.baseSpeed + (state.phase - 1) * 12;
+    const speed = v.baseSpeed + (state.phase - 1) * 10;
     moveGridActor(
       v,
       speed,
@@ -831,20 +831,20 @@
       const dy = dr.target.y - dr.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 8) {
-        const sp = 148;
+        const sp = 124;
         dr.x += (dx / dist) * sp * dt;
         dr.y += (dy / dist) * sp * dt;
       } else {
         dr.alertTimer = 0;
       }
     } else {
-      dr.patrolAngle += dt * (0.55 + (state.phase - 1) * 0.14);
+      dr.patrolAngle += dt * (0.48 + (state.phase - 1) * 0.12);
       const tx = canvas.width * 0.5 + Math.cos(dr.patrolAngle) * 330;
       const ty = canvas.height * 0.5 + Math.sin(dr.patrolAngle * 1.45) * 210;
       const dx = tx - dr.x;
       const dy = ty - dr.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const sp = 122 + (state.phase - 1) * 14;
+      const sp = 102 + (state.phase - 1) * 12;
       dr.x += (dx / dist) * Math.min(dist, sp * dt);
       dr.y += (dy / dist) * Math.min(dist, sp * dt);
     }
@@ -868,7 +868,7 @@
 
     if (exposed && droneDist < droneRadius && state.tiger.graceTimer <= 0) {
       dr.spotting = true;
-      dr.lock = Math.min(1, dr.lock + dt / 2.2);
+      dr.lock = Math.min(1, dr.lock + dt / 2.4);
       // Drone follows while locked
       dr.target = { x: state.tiger.x, y: state.tiger.y };
       dr.alertTimer = 1.5;
