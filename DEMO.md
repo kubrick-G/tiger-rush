@@ -1,33 +1,27 @@
 # Tiger Rush | Two-minute live demo
 
-**0–15 seconds · Show the menu**
+**0–15 seconds · Start on the photo menu**
 
-“This little tiger needs our help getting out of Vandalur Zoo. Every star attracts patrols. One capture ends the run.”
+“You’re the tiger. Collect the stars, avoid the searchlights and reach the green exit. Every star makes the patrols chase you.”
 
-Point to the three star targets. Keep the sound on.
+Show the three difficulties. Select Easy.
 
-**15–40 seconds · Play Easy**
+**15–40 seconds · Demonstrate navigation**
 
-“Tap where you want to go. Our tiger finds a path around the hedges.”
+Tap the first glowing star. Point out the dotted line. Tap a different spot on the sandy promenade while moving. Let the camera follow the turn. Use the orange star arrow to continue. Point to the worried face and three hearts.
 
-Tap the star to the right of the tiger, then the middle star, then the one near the gate. Tap the next star as soon as you hear the chime. Point out the red exclamation marks.
+**40–65 seconds · Escape**
 
-“Every star brings the patrols toward us. Keep moving!”
+Tap the arrow again after each collection. Follow the third star down the southern loop. Watch for the officer. Press EXIT to follow the path into the green marker. Show the tiger’s relieved face and confetti. If caught, show the safe containment screen and select Levels.
 
-Tap the green exit. Show the smile and confetti.
+**65–100 seconds · Show Hard**
 
-**40–65 seconds · Show the risk**
+Select Hard and tap the arrow after each pickup. Point out the extra stars, single heart, visitor reaction and approaching drone. Watch the route wrap around the rocky habitats and lake. Use the zoom button for a closer look.
 
-Choose Levels, then Hard. Tap the star in the second open horizontal lane near the left patrol crossing. Wait in the crossing until spotted.
+“The officers follow the paths. The drone can fly over water. Taking a longer route can break an officer’s view.”
 
-“The red light warns us to move. On Hard a drone can fly over hedges. If we stay too long, the zoo team safely catches us.”
+**100–120 seconds · Close**
 
-**65–105 seconds · Try a better route**
+Show the result or current star count. If still playing, press N on a keyboard to show the navigation overlay briefly. Press N again to hide it.
 
-Replay Hard. Take the two stars up the left edge, then the top star near the first vertical crossing. Wait for the patrol to turn away before heading down. Turn around a hedge to break sight. Work toward the bottom and then up the right side.
-
-“Each star restarts the chase. I can draw the patrols down one lane and escape through another. In the last thirty seconds the patrols get faster.”
-
-**105–120 seconds · Close**
-
-Show the result or the remaining star counter. “One tap moves the tiger. Three, six or nine stars unlock the gate. Get through before time runs out and the tiger is free.”
+“The short route gives beginners three chances. The full route crosses six connected landscapes. Everyone gets a clear result within three minutes.”

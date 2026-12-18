@@ -1,0 +1,5 @@
+const fs=require('fs')
+let html=fs.readFileSync('index.html','utf8').replace(/<link .*?>/,()=>'<style>'+fs.readFileSync('style.css','utf8')+'</style>').replace('<script src="game.js"></script>',()=>'<script>'+fs.readFileSync('game.js','utf8')+'</script>')
+const data=n=>'data:image/png;base64,'+fs.readFileSync('assets/'+n+'.png').toString('base64')
+html=html.replace('<script src="navigation.js"></script>',()=>'<script>'+fs.readFileSync('navigation.js','utf8')+'</script>').replace('assets/TIGER-RUSH-Vandalur-Map.webp',()=> 'data:image/webp;base64,'+fs.readFileSync('assets/TIGER-RUSH-Vandalur-Map.webp').toString('base64')).replace('assets/growl.mp3',()=> 'data:audio/mpeg;base64,'+fs.readFileSync('assets/growl.mp3').toString('base64')).replace('assets/vandalur.jpg',()=> 'data:image/jpeg;base64,'+fs.readFileSync('assets/vandalur.jpg').toString('base64')).replace("'assets/'+name+'.png'",()=>JSON.stringify(Object.fromEntries(['cast','jeep','tiger','police','ranger','tiger-y','police-y','ranger-y'].map(n=>[n,data(n)])))+'[name]')
+fs.writeFileSync(process.argv[2]||'Tiger-Rush.html',html)

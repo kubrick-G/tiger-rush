@@ -1,0 +1,132 @@
+// Coordinates are half-resolution map pixels. Each knot is [x, y, safe radius].
+// The radius describes usable ground for an actor's feet, inside the painted edges.
+const trails = [
+  // Entrance, aviaries and rocky habitats
+  [[17,257,16],[76,258,19],[147,259,20],[214,255,18],[286,251,17],[350,254,18],[431,263,21],[510,262,21],[591,257,19],[710,259,21],[790,259,22],[940,259,21],[1121,259,22],[1250,258,22]],
+  [[66,259,14],[66,307,9],[70,351,9],[94,383,20],[111,418,31],[113,464,27],[111,490,17]],
+  [[151,259,16],[154,307,10],[148,342,10],[134,382,15],[114,405,25]],
+  [[285,250,15],[290,204,8],[288,155,6],[274,125,4]],
+  [[575,259,17],[584,215,8],[592,182,5],[586,130,4],[606,80,4]],
+  [[511,258,10],[512,311,6],[541,340,4],[578,371,5],[585,421,6],[601,459,5]],
+  [[800,257,15],[803,214,11],[801,187,7],[788,163,4]],
+  [[790,259,14],[791,308,10],[799,348,10],[827,393,11],[863,424,12],[903,441,12],[950,441,11],[990,431,11],[1046,402,11],[1093,375,10],[1112,350,10],[1121,310,9],[1121,259,17]],
+  // Lakeside bypass and grassland bend
+  [[1250,258,22],[1376,258,22],[1540,257,21],[1745,257,21],[1790,263,20],[1860,287,16],[1924,309,15],[1970,313,15],[2012,310,15],[2072,296,14],[2152,268,14],[2210,250,13],[2266,242,12],[2390,242,12],[2500,242,12]],
+  [[1378,259,14],[1381,209,8],[1372,166,7],[1375,136,7],[1390,105,7],[1416,83,6],[1451,69,5],[1480,67,5],[1540,71,4],[1598,64,4],[1636,49,4],[1675,26,4],[1708,19,4],[1741,21,4],[1779,34,5],[1811,57,5],[1829,82,6],[1834,105,6],[1825,137,7],[1808,155,6],[1774,174,6],[1753,195,7],[1745,222,10],[1745,257,15]],
+  [[2152,268,9],[2156,312,4],[2156,353,4],[2171,373,4],[2203,381,4],[2276,385,4],[2320,376,4],[2345,360,4],[2340,333,4],[2324,310,4],[2325,276,4],[2332,242,7]],
+  // Woodland plaza, south loop and sanctuary
+  [[2500,242,12],[2690,242,12],[2740,242,15],[2800,246,22],[2864,254,23],[2900,231,15],[2934,205,14],[2950,182,8],[2985,198,7],[3020,230,12],[3060,252,14],[3120,254,15],[3200,248,13],[3250,237,12],[3295,220,10],[3335,199,10],[3368,172,9],[3387,144,7],[3396,106,6],[3408,87,5],[3435,79,4],[3462,82,4]],
+  [[2834,251,16],[2885,245,9],[2925,249,9],[2964,266,7],[2999,260,17],[3055,251,13]],
+  [[2556,242,9],[2553,272,5],[2529,306,5],[2521,334,5],[2527,357,5],[2546,379,5],[2582,402,4],[2632,419,4],[2690,430,4],[2744,434,4],[2800,429,4],[2852,415,4],[2890,396,5],[2916,374,5],[2924,354,5],[2921,319,5],[2951,308,4],[2976,288,6],[2964,266,7]],
+  [[3361,180,7],[3393,193,4],[3413,205,4],[3421,222,4],[3416,241,4],[3428,255,4],[3452,273,4],[3480,290,4],[3520,301,4],[3576,308,4],[3611,319,4],[3630,337,4],[3638,356,4],[3628,378,4],[3602,397,4],[3570,407,4],[3531,410,4],[3490,399,4],[3444,380,4],[3403,354,4],[3365,332,4],[3363,313,4],[3379,297,4],[3414,286,4],[3452,273,4]],
+  [[3462,82,5],[3469,113,11],[3474,139,19],[3505,175,12],[3553,193,13],[3571,225,9],[3548,246,9],[3576,266,18]],
+  [[3452,273,4],[3474,249,6],[3495,222,8],[3505,175,15]],
+  [[3500,182,9],[3464,187,7],[3436,199,4],[3413,205,4]],
+  [[3564,222,17],[3587,186,12],[3623,152,14],[3626,107,17],[3673,91,17],[3704,132,21],[3715,191,17],[3692,264,11],[3660,280,9],[3620,281,9],[3576,266,12],[3525,254,18],[3495,222,10],[3537,202,20],[3564,222,17]]
+];
+const W=3747,H=512, cell=2, cols=Math.ceil(W/cell), rows=H/cell, count=cols*rows;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const grid=new Uint8Array(count);
+const center=i=>({x:i%cols*cell,y:Math.floor(i/cols)*cell});
+const index=(x,y)=>Math.round(y/cell)*cols+Math.round(x/cell);
+const open=(x,y)=>x>=0&&x<W&&y>=0&&y<H&&!!grid[index(x,y)];
+for(const trail of trails){
+  for(let k=1;k<trail.length;k++){
+    const [x,y,r]=trail[k-1], [u,v,s]=trail[k], steps=Math.ceil(Math.hypot(u-x,v-y));
+    for(let j=0;j<=steps;j++){
+      const f=j/steps,cx=x+(u-x)*f,cy=y+(v-y)*f,radius=r+(s-r)*f;
+      for(let a=Math.ceil((cx-radius)/cell)*cell;a<=cx+radius;a+=cell)
+        for(let b=Math.ceil((cy-radius)/cell)*cell;b<=cy+radius;b+=cell)
+          if((a-cx)**2+(b-cy)**2<=radius**2)grid[index(a,b)]=1;
+    }
+  }
+}
+// Keep only the connected component reachable from the entrance.
+const reachable=[index(70,258)];
+grid[reachable[0]]=2;
+for(const i of reachable){
+  for(const d of [-cols,cols,1,-1])if(grid[i+d]===1){grid[i+d]=2;reachable.push(i+d)}
+}
+for(let i=0;i<count;i++)grid[i]=Number(grid[i]===2);
+function snap(p){
+  if(open(p.x,p.y))return index(p.x,p.y);
+  let best=Infinity,id;
+  for(const i of reachable){
+    const d=(i%cols*cell-p.x)**2+(Math.floor(i/cols)*cell-p.y)**2;
+    if(d<best){id=i;best=d}
+  }
+  return id;
+}
+// Supercover line test. Crossing a grid corner needs both neighboring cells.
+function clear(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  let i=index(a.x,a.y),end=index(b.x,b.y);
+  if(!grid[i]||!grid[end])return false;
+  const sx=Math.sign(dx),sy=Math.sign(dy),p=center(i);
+  let tx=dx?(p.x+sx-a.x)/dx:Infinity,ty=dy?(p.y+sy-a.y)/dy:Infinity;
+  const ux=cell/Math.abs(dx),uy=cell/Math.abs(dy);
+  while(i!==end){
+    if(i%cols===end%cols)tx=Infinity;
+    if(Math.floor(i/cols)===Math.floor(end/cols))ty=Infinity;
+    if(Math.abs(tx-ty)<1e-9&&(!grid[i+sx]||!grid[i+sy*cols]))return false;
+    if(tx<ty){i+=sx;tx+=ux}else{i+=sy*cols;ty+=uy}
+    if(!grid[i])return false;
+  }
+  return true;
+}
+const costs=new Float64Array(count),parent=new Int32Array(count),visited=new Uint32Array(count);
+let search=0;
+const cache=new Map();
+function route(a,b){
+  const start=snap(a),end=snap(b),goal=center(end),key=start*count+end;
+  if(clear(a,goal))return [goal];
+  if(!cache.has(key)){
+    const heap=[];
+    search++;
+    function push(i,g,prev){
+      visited[i]=search;costs[i]=g;parent[i]=prev;
+      const dx=Math.abs(i%cols-end%cols),dy=Math.abs(Math.floor(i/cols)-Math.floor(end/cols));
+      const entry={i,g,f:g+Math.max(dx,dy)+.41421356*Math.min(dx,dy)};
+      let k=heap.length;
+      while(k&&heap[(k-1)>>1].f>entry.f){heap[k]=heap[(k-1)>>1];k=(k-1)>>1}
+      heap[k]=entry;
+    }
+    push(start,0,-1);
+    while(heap.length){
+      const {i,g}=heap[0],last=heap.pop();
+      if(i===end)break;
+      if(heap.length){
+        let k=0;
+        while(2*k+1<heap.length){
+          let j=2*k+1;
+          if(j+1<heap.length&&heap[j+1].f<heap[j].f)j++;
+          if(heap[j].f>=last.f)break;
+          heap[k]=heap[j];k=j;
+        }
+        heap[k]=last;
+      }
+      if(g>costs[i])continue;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        const n=i+dx+cols*dy;
+        if(!grid[n]||!grid[i+dx]||!grid[i+cols*dy])continue;
+        const cost=g+(dx&&dy?Math.SQRT2:1);
+        if(visited[n]!==search||cost<costs[n])push(n,cost,i);
+      }
+    }
+    const raw=[];
+    for(let i=end;i!==-1;i=parent[i])raw.push(center(i));
+    raw.reverse();
+    const points=[raw[0]];
+    for(let i=0;i<raw.length-1;){
+      let j=i+1;
+      while(j+1<raw.length&&clear(raw[i],raw[j+1]))j++;
+      points.push(raw[j]);i=j;
+    }
+    if(cache.size>=128)cache.delete(cache.keys().next().value);
+    cache.set(key,points);
+  }
+  const path=cache.get(key).slice();
+  if(path.length>1&&clear(a,path[1]))path.shift();
+  return path;
+}
