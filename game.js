@@ -3,11 +3,18 @@ const sprites=['cast','jeep','tiger','police','ranger','tiger-y','police-y','ran
   const img=new Image(); img.src='assets/'+name+'.png'; return img;
 });
 const [cast,jeep]=sprites;
-const park=new Image();
+const parks=['map','pond','TIGER-RUSH-Vandalur-Map'].map((name,i)=>{
+  const image=new Image();
+  image.src='assets/'+name+(i===2?'.webp':'.png');
+  return image;
+});
+let park=parks[0];
+for(const park of parks){
 park.alt='';
 park.draggable=false;
 canvas.before(park);
-park.src='assets/TIGER-RUSH-Vandalur-Map.webp';
+park.hidden=true;
+}
 function sprite(index,w,h){
   if(!cast.naturalWidth)return;
   const size=cast.naturalWidth/3;
@@ -148,21 +155,25 @@ function finish(title,won=false){
 }
 const point=(x,y)=>center(snap({x,y}));
 const levels=[
-  {stars:[[290,252],[594,256],[792,310]],exit:[968,436],lives:3,speed:41,seconds:120},
-  {stars:[[290,252],[790,258],[1060,396],[1350,256],[1760,258],[1970,312]],exit:[2240,246],lives:2,speed:54,seconds:150},
-  {stars:[[290,252],[790,258],[1060,396],[1380,211],[1640,46],[1970,312],[2490,242],[2796,430],[3110,254]],exit:[3650,277],lives:1,speed:68,seconds:180}
+  {spawn:[26,430],stars:[[242,430],[456,164],[242,32]],exit:[574,32],lives:3,speed:38,seconds:120,
+    patrols:[[574,296,26,296,1],[358,32,358,164,2]],
+    bolts:[[134,430],[456,228],[386,32]],lights:[[306,296],[490,32]],people:[[266,398],[536,135]]},
+  {spawn:[142,92],stars:[[166,178],[310,270],[468,134],[684,126],[574,224],[496,284]],exit:[402,438],lives:2,speed:50,seconds:150,
+    patrols:[[548,122,272,138,3],[718,348,598,246,2],[356,330,182,260,1],[770,174,682,124,4]],
+    bolts:[[220,166],[324,204],[580,120],[744,200],[448,330]],lights:[[256,270],[638,120],[600,256]],people:[[337,131],[557,247]]},
+  {spawn:[72,258],stars:[[290,252],[790,258],[1060,396],[1380,211],[1640,46],[1970,312],[2490,242],[2796,430],[3110,254]],exit:[3650,277],lives:1,speed:68,seconds:180}
 ];
 const stations=[
   [636,260,460,258,1],[1118,258,914,440,1],[1380,232,1788,267,3],[2270,244,1930,310,2],
   [2590,402,2918,355,4],[3400,99,3020,236,1],[1460,70,1795,160,2]
 ];
-const visitors=[[479,236],[1270,280],[2030,332],[2830,218],[3335,174]].map(([x,y])=>({x,y}));
+let visitors;
 const camera={x:0,y:0,w:0,h:0,scale:1};
 const keys=new Set(),directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
 Object.assign(directions,{KeyW:directions.ArrowUp,KeyS:directions.ArrowDown,KeyA:directions.ArrowLeft,KeyD:directions.ArrowRight});
 let frame,drone,level,goal,lives,stars,cub,path,guards,start,previous,deadline,chase,shield,alarm,seconds,exit,running=false;
 let debug=false,zoom=1,debugMap,boosts,boost,velocity,pursuitTick,scanners;
-const lightning=[[403,258],[880,429],[1170,258],[1494,68],[1844,282],[2310,242],[2640,422],[3058,252],[3320,205]];
+const lightning=[[403,258],[880,429],[1170,258],[1494,68],[1844,282],[2084,292],[2310,242],[2640,422],[3058,252],[3320,205]];
 const towers=[[680,260],[1220,255],[1840,279],[2380,241],[3030,242],[3280,223]];
 function startPursuit(){
   chase=7+level;
@@ -170,7 +181,7 @@ function startPursuit(){
   for(const g of guards){g.post=null}
 }
 function scanPosition(s,time){
-  return s.y+Math.sin(time*2.6+s.x)*25;
+  return s.y+Math.sin(time*2.6+s.x)*14;
 }
 function follow(dt,instant=false){
   for(const [axis,extent,total] of [['x',camera.w,W],['y',camera.h,H]]){
@@ -223,17 +234,22 @@ window.onkeyup=e=>keys.delete(e.code);
 window.onblur=()=>keys.clear();
 function begin(i){
   stop();level=i;goal=3+i*3;
+  zoom=1; $("#zoom").textContent="+";
   const mode=levels[i];
+  loadLayout(i,mode.spawn);
+  debugMap=null;debug=false;
+  park.hidden=true;park=parks[i];park.hidden=false;
+  visitors=(mode.people||[[479,236],[1270,280],[2030,332],[2830,218],[3335,174]]).map(([x,y])=>({x,y}));
   lives=mode.lives;seconds=mode.seconds;
   stars=new Set(mode.stars.map(p=>point(...p)));
   exit=point(...mode.exit);
-  cub=point(72,258);path=[];keys.clear();chase=shield=alarm=0;boost=velocity=pursuitTick=0;
-  boosts=new Set(lightning.filter(([x])=>x<exit.x).map(p=>point(...p)));
-  scanners=towers.filter(([x])=>x<exit.x).map(p=>point(...p));
+  cub=point(...mode.spawn);path=[];keys.clear();chase=shield=alarm=0;boost=velocity=pursuitTick=0;
+  boosts=new Set((mode.bolts||lightning).map(p=>point(...p)));
+  scanners=(mode.lights||towers).map(p=>point(...p));
   tigerMotion={lastX:cub.x,lastY:cub.y,phase:0};
   drone=i===2?{x:1730,y:118}:null;
   visitors.forEach(v=>v.scared=false);
-  guards=stations.slice(0,[2,4,7][i]).map(([x,y,u,v,img],j)=>{
+  guards=(mode.patrols||stations).map(([x,y,u,v,img],j)=>{
     const a=point(x,y),b=point(u,v);
     return {...a,a,b,img,path:[],end:b,home:x,angle:Math.PI,phase:j/6,lastX:a.x,lastY:a.y,replan:0};
   });
@@ -339,8 +355,8 @@ function step(dt,left){
     const speed=(g.img===3?(fast?97:61):levels[level].speed*(fast?1.28:.56))*(left<=30?1.18:1);
     advance(g,g.path,speed*dt);
 
-    g.range=[62,76,90][level];
-    detect(g,sees(g,cub),[1.2,.93,.81][level]);
+    g.range=[54,68,76][level];
+    detect(g,sees(g,cub),[1.2,1.04,.96][level]);
   }
   if(alarm&&!oldAlarm)chirp([240,370,240],.075,'triangle');
   if(alarm>=1){
@@ -499,7 +515,7 @@ function draw(t){
   }
 }
 async function ready(){
-  await Promise.all([...sprites,park].map(img=>img.decode()));
+  await Promise.all([...sprites,...parks].map(img=>img.decode()));
   const portrait=$('#worried').getContext('2d'),size=cast.naturalWidth/3;
   portrait.drawImage(cast,size,0,size,size,0,0,96,96);
   for(const b of document.querySelectorAll('#menu button'))b.disabled=false;

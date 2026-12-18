@@ -1,27 +1,21 @@
 # Tiger Rush | Two-minute live demo
 
-**0–15 seconds · Start on the photo menu**
+**0–15 seconds · Choose Easy**
 
-“You’re the tiger. Collect the stars, avoid the searchlights and reach the green exit. Every star makes the patrols chase you.”
+“Three maps, three ways out. Collect the stars and reach the green exit. Each star alerts the entire patrol.”
 
-Show the three difficulties. Select Easy.
+**15–45 seconds · Garden**
 
-**15–40 seconds · Demonstrate navigation**
+Tap the first turquoise bolt, then the star to its right. Show the speed countdown and approaching officers. Follow the orange arrow to the remaining stars. Avoid moving red lights. Tap EXIT to leave through the top right.
 
-Tap the first glowing star. Point out the dotted line. Tap a different spot on the sandy promenade while moving. Let the camera follow the turn. Use the orange star arrow to continue. Point to the worried face and three hearts.
+**45–75 seconds · Lake**
 
-**40–65 seconds · Escape**
+Select Levels and Medium. Tap a path near the water. Show the dotted route following the shoreline. Tap elsewhere to redirect. Point out the jeep and the main entrance below the pond.
 
-Tap the arrow again after each collection. Follow the third star down the southern loop. Watch for the officer. Press EXIT to follow the path into the green marker. Show the tiger’s relieved face and confetti. If caught, show the safe containment screen and select Levels.
+**75–110 seconds · Trail**
 
-**65–100 seconds · Show Hard**
+Use the back arrow and select Hard. Collect stars, watch the drone and look for bolts before a crossing. Show the camera following the tiger from the aviaries to the lake. If caught, use Again to illustrate a faster escape.
 
-Select Hard and tap the arrow after each pickup. Point out the extra stars, single heart, visitor reaction and approaching drone. Watch the route wrap around the rocky habitats and lake. Use the zoom button for a closer look.
+**110–120 seconds · Close**
 
-“The officers follow the paths. The drone can fly over water. Taking a longer route can break an officer’s view.”
-
-**100–120 seconds · Close**
-
-Show the result or current star count. If still playing, press N on a keyboard to show the navigation overlay briefly. Press N again to hide it.
-
-“The short route gives beginners three chances. The full route crosses six connected landscapes. Everyone gets a clear result within three minutes.”
+“Every bolt gives three and a half seconds of speed. Every star starts another chase. You have one chance on Hard, and at most three minutes.”

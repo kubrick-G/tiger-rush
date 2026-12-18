@@ -1,6 +1,6 @@
 // Coordinates are half-resolution map pixels. Each knot is [x, y, safe radius].
 // The radius describes usable ground for an actor's feet, inside the painted edges.
-const trails = [
+const sanctuary = [
   // Entrance, aviaries and rocky habitats
   [[17,257,16],[76,258,19],[147,259,20],[214,255,18],[286,251,17],[350,254,18],[431,263,21],[510,262,21],[591,257,19],[710,259,21],[790,259,22],[940,259,21],[1121,259,22],[1250,258,22]],
   [[66,259,14],[66,307,9],[70,351,9],[94,383,20],[111,418,31],[113,464,27],[111,490,17]],
@@ -24,14 +24,48 @@ const trails = [
   [[3500,182,9],[3464,187,7],[3436,199,4],[3413,205,4]],
   [[3564,222,17],[3587,186,12],[3623,152,14],[3626,107,17],[3673,91,17],[3704,132,21],[3715,191,17],[3692,264,11],[3660,280,9],[3620,281,9],[3576,266,12],[3525,254,18],[3495,222,10],[3537,202,20],[3564,222,17]]
 ];
-const W=3747,H=512, cell=2, cols=Math.ceil(W/cell), rows=H/cell, count=cols*rows;
+const lakeside=[
+ [[135,184],[285,182],[366,179],[417,166],[458,128],[462,106]],
+ [[417,166],[442,193],[493,228],[546,276]],
+ [[50,344],[200,352],[334,354],[439,330],[508,303],[546,276]],
+ [[334,354],[326,400],[343,459],[366,520]],
+ [[80,534],[250,525],[366,520],[464,542],[539,554],[626,538]],
+ [[546,276],[638,265],[724,261],[933,270],[1030,263],[1098,242]],
+ [[1098,242],[1074,193],[1063,149],[1044,122]],
+ [[1098,242],[1218,238],[1366,250]],
+ [[1366,250],[1393,187],[1368,150],[1325,111]],
+ [[1366,250],[1438,283],[1516,311],[1541,350],[1525,382],[1448,405],[1329,429],[1198,479]],
+ [[1198,479],[1196,521],[1206,563]],
+ [[1206,563],[1326,609],[1411,653],[1434,697],[1400,739],[1260,749],[1157,747],[1004,740],[940,718],[894,661]],
+ [[1157,747],[1143,678],[1137,640]],
+ [[1196,521],[1118,547],[1000,568],[913,559],[775,551],[626,538]],
+ [[626,538],[655,476],[645,404],[679,363],[739,330],[842,295],[933,270]],
+ [[539,554],[548,588],[636,634],[715,659],[805,668],[894,661],[949,614],[1000,568]],
+ [[715,659],[672,714],[586,749],[470,754],[332,761]],
+ [[805,668],[805,734],[805,813],[805,877]],
+ [[1198,479],[1155,452],[1136,416],[1090,397],[1010,379]]
+].map((line,k)=>line.map(([x,y])=>[x/2,y/2,[14,18].includes(k)?4:7]));
+// Trace the actual openings between the hedges in the original garden.
+const garden=[
+  ...[32,164,296,430].map(y=>[[26,y,14],[574,y,14]]),
+  ...[26,574].map(x=>[[x,32,13],[x,430,13]]),
+  ...[242,358].flatMap(x=>[[[x,32,8],[x,164,8]],[[x,296,8],[x,430,8]]]),
+  ...[145,456].map(x=>[[x,164,6],[x,296,6]])
+];
+const layouts=[[600,466,garden],[836,470.5,lakeside],[3747,512,sanctuary]];
+let W,H,trails;
+const cell=2,cols=1874,rows=256,count=cols*rows;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const grid=new Uint8Array(count);
 const center=i=>({x:i%cols*cell,y:Math.floor(i/cols)*cell});
 const index=(x,y)=>Math.round(y/cell)*cols+Math.round(x/cell);
 const open=(x,y)=>x>=0&&x<W&&y>=0&&y<H&&!!grid[index(x,y)];
-for(const trail of trails){
+const reachable=[];
+function loadLayout(level,spawn){
+  [W,H,trails]=layouts[level];
+  source=-1;cache.clear();grid.fill(0);reachable.length=0;
+  for(const trail of trails){
   for(let k=1;k<trail.length;k++){
     const [x,y,r]=trail[k-1], [u,v,s]=trail[k], steps=Math.ceil(Math.hypot(u-x,v-y));
     for(let j=0;j<=steps;j++){
@@ -43,12 +77,13 @@ for(const trail of trails){
   }
 }
 // Keep only the connected component reachable from the entrance.
-const reachable=[index(70,258)];
+reachable.push(index(...spawn));
 grid[reachable[0]]=2;
 for(const i of reachable){
   for(const d of [-cols,cols,1,-1])if(grid[i+d]===1){grid[i+d]=2;reachable.push(i+d)}
 }
 for(let i=0;i<count;i++)grid[i]=Number(grid[i]===2);
+}
 function snap(p){
   if(open(p.x,p.y))return index(p.x,p.y);
   let best=Infinity,id;
@@ -133,7 +168,7 @@ function route(a,b){
 
 // One reverse search serves every responder, including those far off screen.
 // Reuse the fixed-size queue, generation marks and next-hop table for each alert.
-const responseQueue=new Int32Array(reachable.length);
+const responseQueue=new Int32Array(count);
 const toward=new Int32Array(count),marks=new Uint32Array(count);
 let revision=0,source=-1;
 function alertField(target){

@@ -1,26 +1,20 @@
-# Tiger Rush | Scrolling map test report
+# Tiger Rush | Three-map playtest
 
-## Completed playthroughs
+Headless Chrome, real-time inputs through the visible buttons, no teleportation or clock changes during matches. Runs used the standalone HTML.
 
-Headless Chrome ran the actual game clock, movement and encounter logic. Playwright selected levels and clicked or tapped the orange target button after each pickup. It read the score to time inputs. No character positions, timers, difficulty settings or scores were changed during these runs.
+- Easy, Garden, 1250 × 740 mouse. Three stars and successful escape.
+- Medium, Lake, 412 × 850 emulated touch. Six stars and successful escape.
+- Hard, Trail, 844 × 390 emulated touch. Nine stars and successful escape. Earlier tests also produced safe captures. A boost was added before the grassland crossing after two losses there.
 
-| Mode | Browser viewport | Result |
-| --- | --- | --- |
-| Easy | 1250 × 740, mouse | Three stars and exit on the rocky loop. Last star at about 8 s. |
-| Medium | 412 × 850, touch | Six stars and exit beyond the lake. Last star at about 19 s. |
-| Hard | 844 × 390, touch | Nine stars and sanctuary exit. Last star at about 34 s. |
-
-Hard was completed from index.html. The offline file was used for Easy, Medium and a separate Hard capture run. Stopping after star three on Hard produced safe capture by the drone. Timing depends on input cadence and device performance. These runs demonstrate feasibility, not human success rates.
+The Easy and Medium wins preceded a small adjustment to searchlight sweep width. The final Hard win used the adjusted lights. These runs check playability and do not predict player win rates.
 
 ## Additional checks
 
-- The merged WebP measures 7494 × 1024. Its SHA-256 is 8377A9760D5959E80B5115323C7E12D2A3C95155E97D9EAEA586FBCC337A1C63.
-- Inspected a navigation overlay across all six sections. Adjusted the woodland plaza and sanctuary around vegetation. The final entrance component has 51,701 reachable cells.
-- Ran 5,160 movement increments on trail, patrol and objective routes. Checked unobstructed route segments, valid actor anchors and bounded step lengths. Six blocked destinations, including the lake, snapped to accessible cells.
-- Checked line of sight on open ground and across the lake. During the browser runs, ground patrol anchors remained on the mask at sampled frames.
-- Tested camera clamping at all four corners and damped convergence. Mouse and touch coordinates matched the intended world target at both zoom levels in 1200 × 780, 420 × 850, 840 × 390 and 768 × 1024 viewports.
-- Verified keyboard movement, navigation overlay toggle, mute and unmute, restart and return to menu. Separate tests advanced the browser clock to verify the 120, 150 and 180 second timeouts. These clock tests were separate from the playthroughs.
+- Switched Garden, Lake, Trail and Garden again in one browser session. Each had a single visible background and reset the timer display, zoom, score, patrols and pickups.
+- The first Garden bolt accelerated the tiger to about 199 world units per second. Both Garden responders had pursuit paths after the first star.
+- Tested the shared routing algorithm from every station to all collectible, searchlight and exit positions for each map. All reached their targets on the walkable mask. The three connected masks contain 23,701, 11,479 and 51,701 cells.
+- A 5.1-second 1280 × 720 Chrome sample during development rendered 295 frames before and 300 after separating the map layer. Worst frame intervals were 183 ms and 151 ms respectively. These short samples on the trail are indicative only. They do not establish a sustained performance improvement. The finished game also limits simulation substeps and shares pursuit searches.
 
 ## Limitations
 
-Testing used desktop Chrome and emulated touch viewports. Physical phones, Safari and sustained 60 FPS on lower-end hardware were not measured. Path boundaries are hand-traced approximations. Collision uses ground anchors, so some sprite edges can overlap foliage. Timers may display their result late if a browser suspends a background tab. The old garden-map difficulty estimates do not apply to this layout.
+Physical phones, slower GPUs and Safari were not tested. Occasional long frames are still possible. Character anchors follow the paths but the outer edges of sprites can overlap nearby scenery. The three-minute limit uses the existing wall-clock deadline. Background browser suspension can delay the result display.
