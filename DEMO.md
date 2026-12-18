@@ -1,33 +1,23 @@
 # Tiger Rush | Two-minute live demo
 
-**0–15 seconds · Show the menu**
+**0–20 seconds · Show the rule**
 
-“This little tiger needs our help getting out of Vandalur Zoo. Every star attracts patrols. One capture ends the run.”
+Select Garden. Tap the first star. “I’m the tiger. I need three stars and the exit. Each step also gives my pursuers a clue.”
 
-Point to the three star targets. Keep the sound on.
+Point out the amber prints and wanted meter. Pause to show the four photographs.
 
-**15–40 seconds · Play Easy**
+**20–50 seconds · Demonstrate stealth**
 
-“Tap where you want to go. Our tiger finds a path around the hedges.”
+Resume and tap PROWL. Follow the bottom lane, then a lane above it. “I can stop leaving prints, but I give up speed. The police can still see me.” Switch off PROWL. Tap the puddle on the left side of the second lane from the bottom. Look for TRAIL WASHED!
 
-Tap the star to the right of the tiger, then the middle star, then the one near the gate. Tap the next star as soon as you hear the chime. Point out the red exclamation marks.
+**50–80 seconds · Change the chase**
 
-“Every star brings the patrols toward us. Keep moving!”
+Tap the fuse box above the puddle. “Seven seconds of darkness cuts their sight in half.” Use Pounce across a watched stretch. Tap the dog in the lower right to draw officers away. If caught, use Again and show the same tools on the next run.
 
-Tap the green exit. Show the smile and confetti.
+**80–105 seconds · Escape**
 
-**40–65 seconds · Show the risk**
+Tap the orange target button after each star. Use the green exit in the upper right. Show the happy tiger or explain safe capture.
 
-Choose Levels, then Hard. Tap the star in the second open horizontal lane near the left patrol crossing. Wait in the crossing until spotted.
+**105–120 seconds · Show Hard**
 
-“The red light warns us to move. On Hard a drone can fly over hedges. If we stay too long, the zoo team safely catches us.”
-
-**65–105 seconds · Try a better route**
-
-Replay Hard. Take the two stars up the left edge, then the top star near the first vertical crossing. Wait for the patrol to turn away before heading down. Turn around a hedge to break sight. Work toward the bottom and then up the right side.
-
-“Each star restarts the chase. I can draw the patrols down one lane and escape through another. In the last thirty seconds the patrols get faster.”
-
-**105–120 seconds · Close**
-
-Show the result or the remaining star counter. “One tap moves the tiger. Three, six or nine stars unlock the gate. Get through before time runs out and the tiger is free.”
+Select Trail from Levels. “Now there are thirteen ground units and a drone. When the rain stops, tracks stay on the ground and patrols get faster. The same route gets riskier the longer I wait.”

@@ -88,3 +88,59 @@ body:has(#menu:not([hidden]))::before{left:28%;opacity:1;background-position:40%
 #result button{border:1px solid #ffffff54;border-radius:7px;background:#10221e;box-shadow:none}
 #result #retry{background:#f87932;color:#17130d;text-shadow:none}
 @media(max-height:540px) and (orientation:landscape){#play header{padding:4px}#play #hint{font-size:12px;padding:6px}}
+#play:not([hidden]){display:grid;position:fixed;inset:0;width:100%;max-width:none;min-width:0;height:100dvh;grid-template-rows:62px minmax(0,1fr) 62px;grid-template-columns:100%;background:#081512}
+#play header,#play footer{position:static;width:100%;margin:0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:clamp(10px,4vw,65px);background:#0b1716;border:0;padding:0 62px;border-radius:0}
+#play #home{position:absolute;top:6px;left:6px}
+body:has(#play:not([hidden])) #sound{top:6px;right:8px;bottom:auto}
+#play #board{width:100%;height:100%;border-radius:0;box-shadow:none;outline:none}
+#play #worried{height:44px;width:44px;outline:none;box-shadow:none;cursor:default}
+#play #life{color:#ff8770;font-size:17px}
+#play #score{white-space:nowrap}
+#play footer{padding:0 10px;justify-content:space-between}
+#play #hint{position:static;font:600 clamp(14px,2.6vw,18px) Arial;margin:0;width:auto;padding:0;background:none}
+#next,#zoom{background:#253931;box-shadow:none;border:1px solid #ffffff45;border-radius:10px;font-size:24px}
+#next{background:#ffad44;color:#151b16;min-width:84px;text-shadow:none;font-size:20px}
+#menu button:disabled{opacity:.6;cursor:wait}
+@media(max-width:440px){#play header,#play footer{gap:7px}#play #life{font-size:13px}#play #worried{width:34px;height:34px}}
+@media(max-height:500px){#play:not([hidden]){grid-template-rows:52px minmax(0,1fr) 52px}body:has(#play:not([hidden])) #sound,#play #home{top:2px}}
+.viewport{position:relative;min-height:0;overflow:hidden;isolation:isolate}
+.viewport img{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;max-width:none;user-select:none}
+#play #board{position:absolute;inset:0;box-shadow:none}
+
+#play header{gap:clamp(6px,3vw,46px)}
+#heat{font:700 10px Arial;letter-spacing:.15em;color:#d8dfdc}
+#wanted{display:block;font:700 19px Arial;color:#ff734a;letter-spacing:1px}
+#dodge{min-width:96px;font-size:17px;background:#174642;border:1px solid #55dfce;border-radius:9px;box-shadow:none}
+#dodge:disabled{opacity:.64}
+#play #hint{flex:1}
+@media(max-width:580px){
+ #play #worried{display:none}
+ #play header{font-size:15px;gap:8px;padding:0 52px}
+ #wanted{font-size:13px;letter-spacing:0}
+ #play #life{font-size:12px;letter-spacing:0}
+ #dodge{min-width:68px;font-size:14px}
+ #play footer{padding:0 6px;gap:5px}
+ #next{min-width:65px;font-size:17px}
+ #play #hint{font-size:13px}
+}
+#play header{gap:clamp(6px,2vw,30px)}
+#prowl,#pause,#pausePanel button{font:700 14px Arial;min-height:44px;border:1px solid #68827b;box-shadow:none;border-radius:10px;background:#182c26;padding:0 13px}
+#prowl{border-radius:30px}
+#prowl[aria-pressed=true]{background:#096244;border-color:#28eeab;color:#bdffe8}
+#pause{font-size:20px}
+#pausePanel:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;z-index:5;background:#061610d9;backdrop-filter:blur(6px);overflow:auto}
+#pausePanel article{width:min(94%,490px);margin:auto;padding:20px 10px;border:1px solid #61786e;background:#101f19;border-radius:18px}
+#pausePanel h3{margin:0;font-size:28px}
+#play #pausePanel p{margin:10px auto;font:16px/1.5 Arial;background:none;border:0;box-shadow:none;padding:0}
+#pausePanel #resume{background:#ffae4d;color:#171806;text-shadow:none}
+.guide{display:flex;font:14px Arial;justify-content:space-evenly;gap:4px;margin:12px 0 18px}
+.guide span canvas{width:50px;height:50px;border-radius:50%;margin:0 auto 5px;outline:none;box-shadow:none}
+@media(max-width:720px){
+ #play header{padding:0 55px;gap:6px}#play #worried{display:none}
+ #prowl,#pause{padding:0 6px;font-size:12px}
+ #play #score,#play #time{font-size:14px}#play #life{font-size:11px}
+ #heat{position:absolute;top:68px;left:8px;z-index:2;padding:4px 7px;background:#081512ed;border-radius:6px;pointer-events:none}
+ #wanted{font-size:13px}
+}
+@media(max-width:380px){#play header{gap:4px}#prowl,#pause{min-width:36px;padding:0 4px;font-size:11px}#play #life{font-size:9px}}
+@media(max-height:500px){#pausePanel article{padding:7px}#pausePanel h3{font-size:22px}.guide{margin:6px}}
