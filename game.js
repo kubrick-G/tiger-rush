@@ -683,15 +683,18 @@ function step(dt, left) {
           scentMap.clear();
           guards.forEach((g) => (g.tracking = false));
           chirp([480, 260], 0.08, "sine");
-          addRipple(50 + cub.x * 100, 50 + cub.y * 100, "#38bdf8", 85);
-          addFloater(50 + cub.x * 100, 32 + cub.y * 100, "TRAIL WASHED!", "#38bdf8");
-          setStatus("Puddle washed your scent trail!", 2.4);
+          addRipple(50 + cub.x * 100, 50 + cub.y * 100, "#7dd3fc", 82);
+          addFloater(50 + cub.x * 100, 34 + cub.y * 100, "Trail washed", "#bae6fd");
+          setStatus("Puddle washed your scent trail", 2.4);
         }
         lastScentTile = i;
       } else if (i !== lastScentTile) {
+        const dx = x(i) - x(lastScentTile);
+        const dy = y(i) - y(lastScentTile);
+        const angle = Math.atan2(dy, dx) + Math.PI / 2;
         lastScentTile = i;
         if (!prowling) {
-          scentMap.set(i, { age: 0, maxLife: currentScentMaxLife(left) });
+          scentMap.set(i, { age: 0, maxLife: currentScentMaxLife(left), angle });
         }
       }
 
@@ -699,9 +702,9 @@ function step(dt, left) {
         blackoutTimer = 7.0;
         fuseCooldown = 22.0;
         chirp([220, 110], 0.14, "sawtooth");
-        addRipple(50 + cub.x * 100, 50 + cub.y * 100, "#fbbf24", 120);
-        addFloater(50 + cub.x * 100, 30 + cub.y * 100, "⚡ BLACKOUT (7s)", "#fbbf24");
-        setStatus("Power cut! Guard cones halved & Drone blinded!", 2.8);
+        addRipple(50 + cub.x * 100, 50 + cub.y * 100, "#fbbf24", 112);
+        addFloater(50 + cub.x * 100, 34 + cub.y * 100, "Blackout · 7s", "#fde68a");
+        setStatus("Power cut — patrol cones halved", 2.8);
       }
 
       if (i === DECOY_TILE && decoyCooldown <= 0) {
@@ -714,9 +717,9 @@ function step(dt, left) {
           g.tracking = false;
         });
         chirp([580, 820, 520], 0.07, "square");
-        addRipple(50 + cub.x * 100, 50 + cub.y * 100, "#c084fc", 90);
-        addFloater(50 + cub.x * 100, 30 + cub.y * 100, "🐕 DECOY SENT!", "#e9d5ff");
-        setStatus("Decoy bark! Patrols lured away!", 2.6);
+        addRipple(50 + cub.x * 100, 50 + cub.y * 100, "#e2e8f0", 86);
+        addFloater(50 + cub.x * 100, 34 + cub.y * 100, "Patrols lured away", "#fef3c7");
+        setStatus("Decoy tripped — patrols diverted", 2.6);
       }
 
       if (stars.delete(i)) {
@@ -858,18 +861,18 @@ function tick(now) {
     : statusTimer > 0
     ? statusMsg
     : !stars.size
-    ? "Gate unlocked — tap the green EXIT!"
+    ? "Gate unlocked — head to EXIT"
     : blackoutTimer > 0
-    ? `Blackout active (${Math.ceil(blackoutTimer)}s) — move freely!`
+    ? `Blackout active (${Math.ceil(blackoutTimer)}s) — move freely`
     : trackingCount > 0
-    ? "Guard locked onto your scent — wash in 💧 Puddle!"
+    ? "Guards on your scent — cross a puddle"
     : chase
-    ? "Star alert — patrols converging!"
+    ? "Star alert — patrols converging"
     : isProwling()
-    ? "Prowling — leaving zero scent trail"
+    ? "Prowling — no scent trail"
     : timeLeft <= 30
-    ? "Final 30s — Scent permanent & patrols faster!"
-    : "Tap/WASD · Shift: Prowl · 💧 Washes scent · ⚡ Blackout";
+    ? "Final 30s — scent permanent & faster patrols"
+    : "Tap or WASD · Shift: Prowl · Puddles wash scent";
   if ($("#hint").textContent !== msg) $("#hint").textContent = msg;
 
   draw(now / 1000);
@@ -896,6 +899,26 @@ function label(str, a, b, size, color = "white") {
   ctx.textBaseline = "middle";
   ctx.fillStyle = color;
   ctx.fillText(str, a, b);
+}
+
+function drawPawIcon(cx, cy, s, fill) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.ellipse(0, 2.2 * s, 4.2 * s, 3.2 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  [
+    [-4.2, -1.6],
+    [-1.5, -3.5],
+    [1.5, -3.5],
+    [4.2, -1.6]
+  ].forEach(([tx, ty]) => {
+    ctx.beginPath();
+    ctx.arc(tx * s, ty * s, 1.55 * s, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
 }
 
 function star(a, b) {
@@ -939,85 +962,123 @@ function draw(t) {
     rect(839, 62, 20, 13, 2, "#ffab65");
   } else label("↗", 849, 65, 31);
 
-  // Monsoon Puddles (~)
+  // Natural Rainwater Puddles (mud rim + reflective water + soft ripple)
   for (const pi of PUDDLE_TILES) {
     const px = 50 + x(pi) * 100,
       py = 50 + y(pi) * 100;
+    const shimmer = 0.5 + 0.5 * Math.sin(t * 2.4 + pi);
     c.save();
-    c.fillStyle = "rgba(14, 116, 144, 0.48)";
-    c.strokeStyle = "rgba(103, 232, 249, 0.85)";
-    c.lineWidth = 3;
+    c.translate(px, py);
+    c.fillStyle = "rgba(92, 64, 40, 0.35)";
     c.beginPath();
-    c.ellipse(px, py, 32, 21, 0.15, 0, Math.PI * 2);
+    c.ellipse(0, 2, 34, 22, 0.14, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "rgba(45, 98, 114, 0.72)";
+    c.strokeStyle = "rgba(186, 230, 253, 0.55)";
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.ellipse(0, 0, 29, 18, 0.14, 0, Math.PI * 2);
     c.fill();
     c.stroke();
-    c.font = "20px Arial";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText("💧", px, py + 1);
+    c.strokeStyle = `rgba(224, 242, 254, ${0.18 + shimmer * 0.25})`;
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.ellipse(-4, -3, 15 + shimmer * 4, 7 + shimmer * 2, 0.14, 0, Math.PI * 2);
+    c.stroke();
     c.restore();
   }
 
-  // Fuse Box (⚡)
+  // Park Electrical Junction Box (Fuse)
   {
     const fx = 50 + x(FUSE_TILE) * 100,
       fy = 50 + y(FUSE_TILE) * 100;
+    const ready = fuseCooldown <= 0;
     c.save();
-    c.globalAlpha = fuseCooldown > 0 ? 0.3 : 1;
-    rect(fx - 20, fy - 20, 40, 40, 9, "#451a03e8");
-    c.strokeStyle = "#fbbf24";
-    c.lineWidth = 2.5;
+    c.translate(fx, fy);
+    c.globalAlpha = ready ? 1 : 0.42;
+    c.shadowColor = "rgba(0,0,0,0.45)";
+    c.shadowBlur = 5;
+    c.shadowOffsetY = 3;
+    rect(-18, -18, 36, 36, 5, "#2b3732");
+    c.shadowBlur = 0;
+    c.shadowOffsetY = 0;
+    c.strokeStyle = "#52665d";
+    c.lineWidth = 2;
     c.stroke();
-    label("⚡", fx, fy + 1, 22);
+    // Bolt vector
+    c.fillStyle = ready ? "#fbbf24" : "#94a3b8";
+    c.beginPath();
+    c.moveTo(2, -10);
+    c.lineTo(-6, 1);
+    c.lineTo(-1, 1);
+    c.lineTo(-3, 10);
+    c.lineTo(6, -1);
+    c.lineTo(1, -1);
+    c.closePath();
+    c.fill();
+    // Status LED
+    circle(11, -11, 2.5, ready ? "#f59e0b" : "#475569");
     c.restore();
   }
 
-  // Decoy Bush (🐕)
+  // Rustling Decoy Shrub + Brass Lure Bell
   {
     const dx = 50 + x(DECOY_TILE) * 100,
       dy = 50 + y(DECOY_TILE) * 100;
+    const ready = decoyCooldown <= 0;
+    const sway = ready ? Math.sin(t * 3.5) * 0.08 : 0;
     c.save();
-    c.globalAlpha = decoyCooldown > 0 ? 0.3 : 1;
-    rect(dx - 20, dy - 20, 40, 40, 9, "#2e1065e8");
-    c.strokeStyle = "#c084fc";
-    c.lineWidth = 2.5;
-    c.stroke();
-    label("🐕", dx, dy + 1, 22);
+    c.translate(dx, dy);
+    c.globalAlpha = ready ? 1 : 0.45;
+    c.shadowColor = "rgba(0,0,0,0.4)";
+    c.shadowBlur = 5;
+    c.shadowOffsetY = 3;
+    circle(-9, 3, 12, "#1f3d27");
+    circle(9, 4, 11, "#264a2f");
+    circle(0, -6, 13, "#2f5e39");
+    circle(-3, 0, 10, "#3b7345");
+    c.shadowBlur = 0;
+    c.shadowOffsetY = 0;
+    // Small brass bell
+    c.rotate(sway);
+    c.fillStyle = ready ? "#fbbf24" : "#94a3b8";
+    c.beginPath();
+    c.moveTo(-6, 4);
+    c.quadraticCurveTo(-5, -6, 0, -6);
+    c.quadraticCurveTo(5, -6, 6, 4);
+    c.closePath();
+    c.fill();
+    circle(0, 6, 2.2, ready ? "#d97706" : "#64748b");
     c.restore();
   }
 
-  // Reverse Dots — High-contrast Tiger Scent / Pugmark Trail
+  // Scent / Pugmark Impressions (directional paw prints on dirt)
   for (const [tileIdx, dot] of scentMap.entries()) {
     const sx = 50 + x(tileIdx) * 100,
       sy = 50 + y(tileIdx) * 100;
-    const fade = dot.maxLife > 100 ? 1 : Math.max(0.25, 1 - dot.age / dot.maxLife);
+    const fade = dot.maxLife > 100 ? 1 : Math.max(0.24, 1 - dot.age / dot.maxLife);
     c.save();
-    c.globalAlpha = fade * 0.95;
-    c.shadowColor = "rgba(124, 45, 18, 0.7)";
-    c.shadowBlur = 6;
-    circle(sx, sy + 2, 8.5, "#7c2d12");
-    circle(sx, sy + 2, 6.2, "#f97316");
-    c.shadowBlur = 0;
-    circle(sx - 8, sy - 8, 3.6, "#7c2d12");
-    circle(sx + 8, sy - 8, 3.6, "#7c2d12");
-    circle(sx - 8, sy - 8, 2.3, "#fb923c");
-    circle(sx + 8, sy - 8, 2.3, "#fb923c");
+    c.translate(sx, sy);
+    c.rotate(dot.angle || 0);
+    c.globalAlpha = fade * 0.85;
+    drawPawIcon(0, 0, 1.55, "#6b2b0a");
+    drawPawIcon(0, 0, 1.15, "#ea580c");
     c.restore();
   }
 
-  // Decoy Sighting Ping
+  // Decoy Lure Ping
   if (decoyPing) {
     const px = 50 + decoyPing.x * 100,
       py = 50 + decoyPing.y * 100;
-    const wave = (t * 60) % 40;
+    const wave = (t * 54) % 36;
     c.save();
     c.globalAlpha = Math.min(1, decoyPing.life / 2);
-    c.strokeStyle = "#c084fc";
-    c.lineWidth = 3;
+    c.strokeStyle = "#fde68a";
+    c.lineWidth = 2.5;
     c.beginPath();
-    c.arc(px, py, 16 + wave, 0, Math.PI * 2);
+    c.arc(px, py, 14 + wave, 0, Math.PI * 2);
     c.stroke();
-    label("DECOY PING", px, py - 32, 13, "#e9d5ff");
+    label("DECOY", px, py - 28, 12, "#fef3c7");
     c.restore();
   }
 
@@ -1091,9 +1152,12 @@ function draw(t) {
 
     if (g.post || g.tracking || chase) {
       const badgeColor = g.post ? "#1766c7" : g.tracking ? "#d97706" : "#c71b22";
-      const badgeChar = g.post ? "⚑" : g.tracking ? "🐾" : "!";
       circle(a + 25, b - 23, 15, badgeColor);
-      label(badgeChar, a + 25, b - 22, g.tracking ? 16 : 24);
+      if (g.tracking && !g.post) {
+        drawPawIcon(a + 25, b - 23, 1.5, "#fffbeb");
+      } else {
+        label(g.post ? "⚑" : "!", a + 25, b - 22, 24);
+      }
     }
   }
 
@@ -1171,21 +1235,23 @@ function draw(t) {
     : dashTimer > 0
     ? "#fb923c"
     : prowling
-    ? "#34d399"
+    ? "#86efac"
     : shield
     ? "#73ebff"
-    : "#fff6d4";
-  c.lineWidth = prowling ? 4 : 3;
+    : "rgba(255, 246, 212, 0.85)";
+  c.lineWidth = prowling ? 2.5 : 3;
+  if (prowling) c.setLineDash([7, 5]);
   c.beginPath();
   c.arc(0, 0, 44, 0, Math.PI * 2);
   c.stroke();
+  c.setLineDash([]);
   c.shadowColor = "#291407";
   c.shadowBlur = 6;
   c.shadowOffsetY = 4;
   gait(tigerMotion, 0);
   c.restore();
 
-  if (prowling) label("PROWL", a, b - 52, 12, "#6ee7b7");
+  if (prowling) label("PROWL", a, b - 52, 11, "#bbf7d0");
   if (alarm) {
     rect(a - 40, b + 30, 80, 14, 7, "white");
     rect(a - 38, b + 32, 76 * alarm, 10, 5, "#d62822");
