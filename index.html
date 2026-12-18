@@ -1,182 +1,76 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TIGER RUSH — Chennai Night Escape</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tiger Rush • Vandalur Escape</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top HUD -->
-    <header class="hud-bar">
-      <div class="hud-brand">
-        <span class="tiger-badge">🐯</span>
-        <div>
-          <div class="brand-title">TIGER RUSH</div>
-          <div class="brand-sub">CHENNAI NIGHT ESCAPE</div>
-        </div>
-      </div>
+  <button id="sound" aria-label="Mute sounds" title="Mute / Unmute (M)">
+    <svg viewBox="0 0 24 24" width="24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M3 9h4l5-4v14l-5-4H3z" />
+      <path class="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14" />
+      <path class="off" d="M16 9l6 6m0-6-6 6" />
+    </svg>
+  </button>
 
-      <div class="hud-center">
-        <div class="phase-pill" id="phasePill">
-          <span class="phase-dot" id="phaseDot"></span>
-          <span id="phaseLabel">PHASE 1 · MIDNIGHT MONSOON</span>
-        </div>
-        <div class="timer-box" id="timerBox">02:00</div>
-      </div>
+  <main id="menu">
+    <div class="location">VANDALUR ZOO &nbsp;/&nbsp; CHENNAI</div>
+    <h1>TIGER <b>RUSH</b></h1>
+    <p>Your footsteps leave a glowing scent trail. Wash tracks in puddles, trip blackouts, collect stars, and escape.</p>
+    <div class="mechanics-bar">
+      <span>🐾 <b>Running</b> leaves scent</span>
+      <span>🥷 <b>Shift / Prowl</b> hides trail</span>
+      <span>💧 <b>Puddle</b> washes scent</span>
+      <span>⚡ <b>Fuse</b> halves light cones</span>
+      <span>🐕 <b>Decoy</b> lures patrols</span>
+    </div>
+    <div class="levels">
+      <button>Easy <small>3 stars · 120s</small></button>
+      <button>Medium <small>6 stars · 105s</small></button>
+      <button>Hard <small>9 stars · Drone</small></button>
+    </div>
+  </main>
 
-      <div class="hud-stats">
-        <div class="stat-chip" title="Sanctuary Milestones Collected">
-          <span class="stat-label">SANCTUARY</span>
-          <span class="stat-value" id="cluesValue">0 / 3</span>
-        </div>
-        <div class="stat-chip" title="Slip-the-Net Rescue Charges">
-          <span class="stat-label">EVADES</span>
-          <span class="stat-value" id="evadesValue">🛡️</span>
-        </div>
-        <div class="stat-chip" title="Active Scent Trail Dots">
-          <span class="stat-label">SCENT</span>
-          <span class="stat-value" id="scentValue">0</span>
-        </div>
-        <button class="icon-btn" id="muteBtn" title="Toggle Sound (M)">🔊</button>
-        <button class="icon-btn" id="helpBtn" title="Rules & Controls">?</button>
+  <section id="play" hidden>
+    <header>
+      <div class="hdr-left">
+        <button id="home" aria-label="Choose level" title="Back to Menu">←</button>
+        <button id="pauseBtn" aria-label="Pause game" title="Pause (Esc)">⏸</button>
+        <button id="prowlBtn" class="prowl-pill" aria-pressed="false" title="Shadow Prowl — Move without leaving scent (Hold Shift)">🥷 PROWL</button>
       </div>
+      <strong id="score">★ 0/3</strong>
+      <span id="life">EASY</span>
+      <strong id="time">2:00</strong>
     </header>
 
-    <!-- Main Stage -->
-    <main class="stage-wrap">
-      <canvas id="gameCanvas" width="1000" height="680"></canvas>
-
-      <!-- Live Alert Ticker -->
-      <div class="alert-banner hidden" id="alertBanner"></div>
-
-      <!-- Start Overlay -->
-      <div class="overlay" id="startOverlay">
-        <div class="modal-card">
-          <div class="eyebrow">DEC 2026 · CHENNAI ZOO ESCAPE · SOLO STEALTH-RUNNER</div>
-          <h1>TIGER RUSH</h1>
-          <p class="lead">
-            Don't erase the dots—<strong>your footsteps leave them.</strong><br />
-            Collect <strong>3 Sanctuary Clues</strong> and reach the <strong>Guindy Forest Gate</strong> before sunrise without getting contained.
-          </p>
-
-          <div class="legend-grid">
-            <div class="legend-item">
-              <span class="legend-icon">🐾</span>
-              <div>
-                <strong>Scent Trail</strong>
-                <span>Running leaves glowing pugmarks. Police lock on &amp; sprint along them.</span>
-              </div>
-            </div>
-            <div class="legend-item">
-              <span class="legend-icon">🥷</span>
-              <div>
-                <strong>Hold SHIFT · Prowl</strong>
-                <span>Move quietly with zero scent trail. Use <code>SPACE</code> for a quick Pounce Dash.</span>
-              </div>
-            </div>
-            <div class="legend-item">
-              <span class="legend-icon">💧</span>
-              <div>
-                <strong>Monsoon Puddles</strong>
-                <span>Step through storm drains to wash your active scent trail clean.</span>
-              </div>
-            </div>
-            <div class="legend-item">
-              <span class="legend-icon">⚡</span>
-              <div>
-                <strong>Fuse Boxes &amp; Decoys</strong>
-                <span>Swipe <b>⚡</b> to black out the Drone; swipe <b>🐕</b> to fake a WhatsApp ping.</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="responder-strip">
-            <span>🚓 <b>Police</b> tracks scent (no alleys)</span>
-            <span>🚁 <b>Drone</b> spots on lit roads</span>
-            <span>🥅 <b>Vet</b> ambushes ahead</span>
-            <span>📱 <b>Residents</b> trigger alerts</span>
-          </div>
-
-          <div class="mode-row">
-            <button class="btn-primary" id="startStandardBtn">PLAY 2:00 MATCH (SPACE)</button>
-            <button class="btn-secondary" id="startDemoBtn">⚡ 90s LIVE DEMO BLITZ</button>
-          </div>
-          <div class="controls-hint">Move: <code>WASD</code> / <code>Arrow Keys</code> · Prowl: <code>Shift</code> · Dash: <code>Space</code> · Mute: <code>M</code></div>
+    <div class="canvas-wrap">
+      <canvas width="900" height="700" aria-label="Tap tiles or use WASD/Arrows to move. Avoid red cones. Reach EXIT at top right."></canvas>
+      <div id="pauseOverlay" class="pause-card" hidden>
+        <h3>PAUSED</h3>
+        <p class="pause-sub">Hold <code>Shift</code> (or toggle PROWL) to leave zero scent · <code>Space</code> to Dash</p>
+        <div class="pause-actions">
+          <button id="resumeBtn">Resume (Esc)</button>
+          <button id="pauseMenuBtn">Levels</button>
         </div>
       </div>
+    </div>
 
-      <!-- End Overlay -->
-      <div class="overlay hidden" id="endOverlay">
-        <div class="modal-card end-card">
-          <div class="eyebrow" id="endEyebrow">MATCH COMPLETE</div>
-          <h2 id="endTitle">ESCAPED TO GUINDY FOREST!</h2>
-          <p class="lead" id="endDesc"></p>
-          <div class="summary-grid" id="summaryGrid"></div>
-          <div class="mode-row">
-            <button class="btn-primary" id="restartBtn">PLAY AGAIN (SPACE / R)</button>
-            <button class="btn-secondary" id="menuBtn">MAIN MENU</button>
-          </div>
-        </div>
-      </div>
+    <p id="hint" aria-live="polite"></p>
+  </section>
 
-      <!-- Help Overlay -->
-      <div class="overlay hidden" id="helpOverlay">
-        <div class="modal-card">
-          <div class="eyebrow">20-SECOND FIELD GUIDE</div>
-          <h2>HOW TO SURVIVE THE NIGHT</h2>
-          <div class="legend-grid">
-            <div class="legend-item">
-              <span class="legend-icon">🌿</span>
-              <div>
-                <strong>Dark Alleys</strong>
-                <span>Police Jeeps can't enter narrow green alleys—and the Drone can't see inside them!</span>
-              </div>
-            </div>
-            <div class="legend-item">
-              <span class="legend-icon">🌅</span>
-              <div>
-                <strong>The 3 Phases</strong>
-                <span>Rain fades trails in 5s → Drizzle in 12s → Dawn makes trails permanent + Helicopter sweeps!</span>
-              </div>
-            </div>
-            <div class="legend-item">
-              <span class="legend-icon">🛡️</span>
-              <div>
-                <strong>1× Slip-the-Net</strong>
-                <span>Your first contact with Police/Vet triggers an adrenaline escape. Second contact ends the run.</span>
-              </div>
-            </div>
-            <div class="legend-item">
-              <span class="legend-icon">🏆</span>
-              <div>
-                <strong>Win Condition</strong>
-                <span>Grab 💧 Water, 🌿 Thicket, and 🐾 Trail (3/3), then enter the glowing NE Gate!</span>
-              </div>
-            </div>
-          </div>
-          <div class="mode-row">
-            <button class="btn-primary" id="closeHelpBtn">BACK TO GAME</button>
-          </div>
-        </div>
-      </div>
-    </main>
-
-    <!-- Bottom Legend Strip -->
-    <footer class="bottom-strip">
-      <span><i class="swatch swatch-road"></i> Lit Road (Drone can spot)</span>
-      <span><i class="swatch swatch-alley"></i> Dark Alley (Jeep blocked)</span>
-      <span><i class="swatch swatch-puddle"></i> Puddle (Washes trail)</span>
-      <span><i class="swatch swatch-blackout"></i> ⚡ Fuse (Blackout sector)</span>
-      <span><i class="swatch swatch-decoy"></i> 🐕 Bush (Fake ping)</span>
-      <span class="dash-meter-wrap">
-        DASH:
-        <span class="dash-bar"><span class="dash-fill" id="dashFill"></span></span>
-      </span>
-    </footer>
-  </div>
+  <main id="result" hidden>
+    <canvas class="face" width="360" height="360"></canvas>
+    <h2></h2>
+    <p></p>
+    <div class="levels">
+      <button id="retry">Again</button>
+      <button id="choose">Levels</button>
+    </div>
+  </main>
 
   <script src="game.js"></script>
+  <!-- Audio: Tiger Growling by Mike Koenig, https://soundbible.com/1485-Tiger-Growling.html (CC-BY 3.0) -->
 </body>
 </html>

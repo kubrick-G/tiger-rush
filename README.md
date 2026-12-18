@@ -1,29 +1,24 @@
-# 🐯 TIGER RUSH — Chennai Night Escape
+# 🐯 TIGER RUSH — Vandalur Zoo Escape
 
-A 2-minute reverse-Pac-Man stealth-runner built for **MVP-Rush**.
+Built for **MVP-Rush** (December 2026 Chennai Zoo Escape challenge).  
+Combines custom Vandalur Zoo artwork, directional stride animation, raycast flashlight cones, and spatial footsteps with an original **Reverse-Dots Scent Trail & Environmental Stealth** core mechanic.
 
 - **Live Game:** https://tiger-rush.vercel.app
-- **Local Play:** Open `index.html` directly in any modern browser (zero build step or dependencies).
+- **Local Play:** Open `index.html` (via a static server or browser) — zero build step required.
 
 ---
 
-## 🎮 Controls & Rules (20-Second Guide)
-- **`WASD` / `Arrow Keys`:** Move through Chennai's streets and dark green alleys.
-- **Hold `Shift` (Shadow Prowl):** Move quietly without leaving a scent trail.
-- **`Space` (Pounce Dash):** Short speed burst (6s cooldown).
-- **`M`:** Mute/unmute Web Audio synth SFX.
-- **`Esc` / `?`:** Pause & Field Guide.
+## 🎮 Controls & Rules
+- **Tap / Click any tile** or use **`WASD` / `Arrow Keys`** to navigate Vandalur Park.
+- **Hold `Shift` (or click `🥷 PROWL`)**: Move quietly without leaving glowing pugmark scent dots.
+- **`Space` (Pounce Dash)**: Quick speed burst (5.5s cooldown).
+- **`Esc` / `⏸`**: Pause & resume cleanly.
+- **`M`:** Mute / unmute audio (`growl.mp3` + spatial stereo footsteps).
 
 ### Core Mechanics
-- **Reverse Dots (Scent Trail):** Running leaves glowing pugmarks (`scentMap`). Police Jeeps lock onto your trail and sprint along it.
-- **Monsoon Puddles (`~`):** Step through storm drains to wash your active scent trail clean.
-- **Fuse Boxes (`⚡`):** Black out a quadrant for 12s—hiding you from the Drone and calming Residents.
-- **Decoys (`🐕`):** Trigger a fake WhatsApp sighting ping across the map to pull Police & Drone away.
-- **Win Condition:** Collect all **3 Sanctuary Clues** (`💧`, `🌿`, `🐾`) and enter the glowing **Guindy Forest Gate (`🌲`)** before sunrise!
-
----
-
-## 📁 Project Structure
-- `index.html` — Game stage, HUD, Start/End/Help modals
-- `style.css` — Layout, responsive canvas sizing, dark night-grid theme
-- `game.js` — 25×17 grid engine, BFS AI (`Police`, `Vet`, `Drone`, `Residents`, `Chopper`), Web Audio synth
+1. **Reverse Dots (Scent Trail):** Running leaves glowing amber pugmarks (`scentMap`). Guards crossing your trail lock on (`🐾`) and follow your freshest footsteps forward.
+2. **Monsoon Puddles (`💧`):** Step through rainwater puddles to wash away your active scent trail and break tracking.
+3. **Park Fuse Box (`⚡`):** Trip the fuse box for a **7s Park Blackout**—halving all guard vision cones and blinding the Hard-mode Drone.
+4. **Decoy Bush (`🐕`):** Trigger a fake sighting ping on the opposite side of the park to lure patrols away.
+5. **Escalation:** Rain washes scent in 5.5s early → 10s mid-game → **Final 30s:** rain stops, scent becomes permanent, and patrols speed up (`1.22×`).
+6. **Win Condition:** Collect all stars (**Easy: 3 / Medium: 6 / Hard: 9**) and reach the green **EXIT** at top-right before time runs out.
