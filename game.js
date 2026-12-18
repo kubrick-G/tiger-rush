@@ -94,6 +94,7 @@ function playEndClip(clip) {
 
 // Audio setup (unlocked on first interaction regardless of mute state)
 let audio,
+  sfxBus,
   muted = false;
 function ensureAudio() {
   if (!audio && (window.AudioContext || window.webkitAudioContext)) {
@@ -103,36 +104,63 @@ function ensureAudio() {
   if (audio && audio.state === "suspended") {
     audio.resume().catch(() => {});
   }
+  if (audio && !sfxBus) {
+    sfxBus = audio.createGain();
+    sfxBus.connect(audio.destination);
+  }
 }
 
-// Short low impacts plus a granular dirt scuff. Generate reusable buffers once.
+function killSfxBus() {
+  if (sfxBus && audio) {
+    try {
+      sfxBus.gain.setValueAtTime(0, audio.currentTime);
+      sfxBus.disconnect();
+    } catch (_) {}
+    sfxBus = null;
+  }
+}
+
+// Natural dry dirt/gravel footsteps (pure shaped noise + micro-grit, zero drum sine tones)
 const steps = [];
 function footfall(paw, volume, pan) {
-  if (!audio || muted || volume < 0.02) return;
-  const kind = (paw ? 0 : 3) + Math.floor(Math.random() * 3);
+  if (!audio || !sfxBus || muted || volume < 0.02) return;
+  const kind = (paw ? 0 : 4) + Math.floor(Math.random() * 4);
   if (!steps[kind]) {
     const rate = audio.sampleRate;
-    const buf = audio.createBuffer(1, Math.floor(rate * 0.21), rate);
+    const dur = paw ? 0.095 : 0.11;
+    const buf = audio.createBuffer(1, Math.floor(rate * dur), rate);
     const samples = buf.getChannelData(0);
-    let low = 0;
+    let brown = 0;
+    let lastNoise = 0;
     for (let i = 0; i < samples.length; i++) {
-      const t = i / rate,
-        noise = Math.random() * 2 - 1;
-      low += (noise - low) * (paw ? 0.035 : 0.08);
-      const thud = Math.sin((2 * Math.PI * (paw ? 98 : 138) * t) / (1 + 3 * t));
-      const grit = (paw ? 0.09 : 0.2) * noise * Math.exp(-Math.abs(t - 0.034) * 55);
-      samples[i] = Math.min(1, t * 420) * ((low * 1.5 + thud * 0.52) * Math.exp(-t * 31) + grit);
+      const t = i / rate;
+      const white = Math.random() * 2 - 1;
+      brown = (brown + 0.08 * white) / 1.08;
+      const highGrit = white - lastNoise;
+      lastNoise = white;
+      // Soft two-part heel/pad -> toe brush envelope
+      const heel = Math.exp(-Math.pow((t - 0.014) / 0.011, 2));
+      const toe = 0.65 * Math.exp(-Math.pow((t - 0.048) / 0.018, 2));
+      const env = Math.min(1, t * 280) * (heel + toe);
+      const texture = paw
+        ? brown * 1.9 + white * 0.28 + (Math.random() < 0.04 ? highGrit * 0.35 : 0)
+        : brown * 1.1 + white * 0.55 + (Math.random() < 0.12 ? highGrit * 0.7 : 0);
+      samples[i] = Math.max(-1, Math.min(1, texture * env));
     }
     steps[kind] = buf;
   }
   const src = audio.createBufferSource(),
+    filter = audio.createBiquadFilter(),
     gain = audio.createGain(),
     stereo = audio.createStereoPanner();
   src.buffer = steps[kind];
-  src.playbackRate.value = 0.92 + Math.random() * 0.16;
+  src.playbackRate.value = 0.88 + Math.random() * 0.24;
+  filter.type = "bandpass";
+  filter.frequency.value = paw ? 460 + Math.random() * 140 : 880 + Math.random() * 260;
+  filter.Q.value = paw ? 0.7 : 0.9;
   gain.gain.value = volume;
   stereo.pan.value = Math.max(-1, Math.min(1, pan));
-  src.connect(gain).connect(stereo).connect(audio.destination);
+  src.connect(filter).connect(gain).connect(stereo).connect(sfxBus);
   src.start();
 }
 
@@ -151,7 +179,7 @@ function stride(actor, point, fast, paw = false) {
   const before = actor.phase;
   actor.phase += distance / (paw ? (fast ? 1.85 : 1.52) : fast ? 1.34 : 0.89);
   if (Math.floor(before * 2) !== Math.floor(actor.phase * 2)) {
-    footfall(paw, paw ? 0.34 : 0.26 / (1 + dist(cub, point) * 0.65), (point.x - 4) / 6);
+    footfall(paw, paw ? 0.2 : 0.15 / (1 + dist(cub, point) * 0.7), (point.x - 4) / 6);
   }
 }
 
@@ -214,22 +242,21 @@ function gait(actor, kind) {
   ctx.restore();
 }
 
-function chirp(notes, length = 0.1, wave = "sine") {
+function chirp(notes, length = 0.09, wave = "sine") {
   ensureAudio();
-  if (muted || !audio) return;
+  if (muted || !audio || !sfxBus) return;
   notes.forEach((n, i) => {
     const t = audio.currentTime + i * length,
       o = audio.createOscillator(),
       g = audio.createGain();
     o.type = wave;
-    o.frequency.setValueAtTime(n * 0.72, t);
-    o.frequency.exponentialRampToValueAtTime(n, t + 0.045);
+    o.frequency.setValueAtTime(n, t);
     g.gain.setValueAtTime(0.001, t);
-    g.gain.exponentialRampToValueAtTime(0.13, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, t + length * 1.6);
-    o.connect(g).connect(audio.destination);
+    g.gain.exponentialRampToValueAtTime(0.08, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + length * 1.35);
+    o.connect(g).connect(sfxBus);
     o.start(t);
-    o.stop(t + length * 1.7);
+    o.stop(t + length * 1.45);
   });
 }
 
@@ -311,6 +338,7 @@ function screen(id) {
 }
 
 function stop() {
+  killSfxBus();
   caughtRoar.pause();
   caughtRoar.currentTime = 0;
   escapeMeow.pause();
@@ -439,7 +467,6 @@ function begin(i) {
   screen("play");
   running = true;
   paused = false;
-  chirp([330], 0.04);
   tick(previous);
 }
 
@@ -477,7 +504,6 @@ function go(to) {
   if (!running || paused || !open(to)) return;
   const from = path[0] ?? Math.round(cub.x) + 9 * Math.round(cub.y);
   path = route(from, to);
-  chirp([420], 0.07);
 }
 
 function route(from, to) {
